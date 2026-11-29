@@ -528,7 +528,7 @@ scheduleTick の呼び出しは 133 箇所、問い合わせ (hasScheduledTick�
 | 耕地・土の道 (FarmlandBlock・PathBlock) | 1 | 上からの更新で存続できない |
 | 葉 (LeavesBlock#updateShape) | 1 | 隣から求めた距離が 1 でない、または今の DISTANCE と違う |
 | クリーキングの心臓 (CreakingHeartBlock#updateShape) | 1 | 形状更新のたびに無条件 |
-| サンゴ類 (CoralBlock・BaseCoralPlantTypeBlock ほか) | 60〜99 (乱数) | 周りに水が無い。CoralBlock は形状更新のほか、設置する状態を決める時 (CoralBlock#getStateForPlacement) にも積む |
+| サンゴ類 (CoralBlock・BaseCoralPlantTypeBlock ほか) | 60〜99 (乱数) | 周りに水が無い。CoralBlock は形状更新のほか、設置する状態を決める時 (CoralBlock#getStateForPlacement) にも積む。この予約は、その後で設置が断られても残る (→ 04 §4.15) |
 | スニッファーの卵 (SnifferEggBlock) | 4000 または 8000 に 0〜299 を足した値 | 置かれた時 |
 | カエルの卵 (FrogspawnBlock) | 3600 以上 12000 未満 (乱数) | 置かれた時 |
 | 乾いたガスト (DriedGhastBlock#randomTick) | 5000 | 水を含むか水分段階 > 0。hasScheduledTick が偽 |

@@ -59,19 +59,19 @@ describe('ページの分け方 (#434)', () => {
     const { stats } = buildDocsFromRepoCached()
     expect(stats.docs).toBe(24)
     // 方針の表の 594 は、割った ## (30 個) の「見出しと前置きだけの切れ端」を 1 ページに数えた値。
-    // 規則 4 (前置きは先頭の ### のページに付ける) を当てると 30 少ない 564 になる (その後、節を足して 567)
-    expect(stats.pages).toBe(567)
-    expect(stats.sections).toBe(1391)
+    // 規則 4 (前置きは先頭の ### のページに付ける) を当てると 30 少ない 564 になる (その後、節を足して 567。#448 で V04 §8 が割れて 581)
+    expect(stats.pages).toBe(581)
+    expect(stats.sections).toBe(1395)
     expect(stats.lines.overSplit).toBeLessThanOrEqual(7)
     expect(stats.lines.max).toBeLessThanOrEqual(269)
-    expect(stats.lines.short).toBe(26)
+    expect(stats.lines.short).toBe(32)
     expect(stats.lines.median).toBe(30)
   })
 
-  it('実物: 割った ## は 30 個で、どれも前置きごと先頭の ### のページに入る', () => {
+  it('実物: 割った ## は 31 個で、どれも前置きごと先頭の ### のページに入る', () => {
     const { model } = buildDocsFromRepoCached()
     const split = model.docs.flatMap(d => d.groups.slice(1).filter(g => g.pages[0] !== g.id))
-    expect(split.length).toBe(30)
+    expect(split.length).toBe(31)
     for (const g of split) {
       const head = model.sectionById.get(g.id)!
       expect(head.page).toBe(g.pages[0])
@@ -145,9 +145,9 @@ describe('節の ID (#434)', () => {
     for (const want of ['v07/4.3', 'r19/3.9', 'v05/app-C.1', 'v07/0', 'r17/top', 'r17/0', 'v-readme/1', 'v05/app', 'v09/app-A', 'v11/app-F.0']) {
       expect(ids, want).toContain(want)
     }
-    // 番号なしは 119 個。うちページになるのは 00 の §5・§6 の 21 枚と research/18 の「出典」
-    expect(model.sections.filter(s => !s.numbered).length).toBe(119)
-    expect(model.pages.filter(p => /\/n\d+$/.test(p.id)).length).toBe(22)
+    // 番号なしは 120 個。うちページになるのは 00 の §5・§6 の 21 枚・V04 §8 の 13 枚 (#448 で割れた) と research/18 の「出典」
+    expect(model.sections.filter(s => !s.numbered).length).toBe(120)
+    expect(model.pages.filter(p => /\/n\d+$/.test(p.id)).length).toBe(35)
   })
 
   it('実物: section-ids.txt と一致する (前にあった ID が消えていない)', () => {

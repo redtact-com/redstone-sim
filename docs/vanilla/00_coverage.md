@@ -440,6 +440,124 @@ PL と TK の欄は、2026-11-28 に数え直して直した (§4.3)。
   例: LeverBlock の行に PL と SV は無いが、親の FaceAttachedHorizontalDirectionalBlock の行にある。あるブロックがフックを持つかは、親の行までたどって決める。
 - **RedstoneLampBlock と、プロパティを持たない石などのブロック (クラスは Block) は、canSurvive を上書きしない**。RedstoneLampBlock の親は Block で、Block も上書きしない。
   使われるのは BlockBehaviour の既定で、常に真を返す (state/BlockBehaviour の行の SV は、この既定の宣言である)。どこに置いても支えを求めず、周りが変わっても消えない (→ 11 §4.1・05 付録 C.3)。
+  「クラスが Block のブロック」を名前で引く一覧は §4.4 にある (182 個)。プロパティを持たないのに canSurvive か getStateForPlacement を上書きするブロック (86 個) も、そこにある。
+
+### 4.4 プロパティを持たないブロックの名前の一覧 (クラスが Block の物と、SV・PL を上書きする物)
+
+§4.3 の「プロパティを持たない石などのブロック (クラスは Block)」の範囲を、名前で決める。振る舞いを持たない席に入れてよいブロックを、名前で絞るための表である。
+元は 26.3 の登録を回して書き出した表 (05 §3.7 B の手順 6) で、クラスの名前・プロパティの数・canSurvive と getStateForPlacement を宣言するいちばん近いクラスを、ブロックごとに持つ。
+ゲームを動かして撮った結果ではない。登録されたブロックとクラスの宣言を、機械で読んだ物である (2026-11-29)。
+
+| 分け方 | ブロックの数 |
+|---|---|
+| 26.3 の全ブロック | 1,286 |
+| プロパティを持たない (状態が 1 つ) | **402** |
+| うち、クラスが Block そのもの (表 1) | **182** |
+| うち、クラスが Block の子で、canSurvive か getStateForPlacement を上書きする (表 2) | **86** (canSurvive が 65・getStateForPlacement が 27・両方が 6) |
+| うち、クラスが Block の子で、どちらも上書きしない (表 3) | **134** |
+
+- 数え方: 「上書きする」は、そのブロックのクラスから親へたどって、BlockBehaviour (canSurvive) か Block (getStateForPlacement) より手前に宣言がある、の意味である。getStateForPlacement は、設置の文脈を受ける版だけを数えた。
+  182 + 86 + 134 = 402 である。数え直す時は、同じ書き出しをもう 1 回作って、この 3 つの条件で数える。
+- クラスが Block そのもののブロックは 182 個で、**全部がプロパティを持たない**。逆に言うと、プロパティを持つブロックは、どれも Block の子クラスである。
+- **振る舞いを持たない席に、名前だけで入れてよいのは表 1 の 182 個である**。クラスが Block なら、34 個のフックは全部が既定である。置く状態は既定の状態、canSurvive は常に真である (§4.3)。
+  面の支えは、182 個とも 6 面 × 3 種の 18 個が真である (05 §4.7.5)。導体かどうかと押し反応は、ブロックごとの登録で決まる (05 §4.4.2・§4.6.3)。クラスでは決まらない。
+- 表 2 の 86 個を同じ席に入れると、置いた時の状態 (置けない・別のブロックになる) と、支えを失った時の消失が、黙って実機と違う。
+- 表 3 の 134 個は、canSurvive と getStateForPlacement は既定のままだが、ほかのフックを持ちうる (落下・信号・ランダム tick・BE など)。持つフックは、クラスの行 (§4.1 か §6) で引く。
+- プロパティを持つブロック (884 個) は、この節の外である。同じ書き出しから、同じ 2 つの列で引ける。例: 原木などの RotatedPillarBlock は、getStateForPlacement を上書きして axis を決める。
+- 名前の「(16 色)」は、white・orange・magenta・light_blue・yellow・lime・pink・gray・light_gray・cyan・purple・blue・brown・green・red・black の 16 個である。「(16 色)_wool」は white_wool から black_wool までの 16 個を指す。
+
+**表 1: クラスが Block そのもので、プロパティを持たない 182 個** (登録順)
+
+stone・granite・polished_granite・diorite・polished_diorite・andesite・polished_andesite・dirt・coarse_dirt・cobblestone・oak_planks・spruce_planks・birch_planks・jungle_planks・acacia_planks・cherry_planks・dark_oak_planks・pale_oak_planks・mangrove_planks・poplar_planks・bamboo_planks・bamboo_mosaic・bedrock・lapis_block・sandstone・chiseled_sandstone・cut_sandstone・(16 色)_wool・gold_block・iron_block・bricks・bookshelf・mossy_cobblestone・obsidian・diamond_block・snow_block・clay・soul_soil・glowstone・stone_bricks・mossy_stone_bricks・cracked_stone_bricks・chiseled_stone_bricks・packed_mud・mud_bricks・melon・resin_block・resin_bricks・chiseled_resin_bricks・nether_bricks・end_stone・emerald_block・quartz_block・chiseled_quartz_block・(16 色)_terracotta・prismarine・prismarine_bricks・dark_prismarine・sea_lantern・terracotta・coal_block・packed_ice・red_sandstone・chiseled_red_sandstone・cut_red_sandstone・smooth_stone・smooth_sandstone・smooth_quartz・smooth_red_sandstone・purpur_block・end_stone_bricks・nether_wart_block・red_nether_bricks・(16 色)_concrete・dried_kelp_block・dead_tube_coral_block・dead_brain_coral_block・dead_bubble_coral_block・dead_fire_coral_block・dead_horn_coral_block・fletching_table・warped_wart_block・shroomlight・crimson_planks・warped_planks・honeycomb_block・netherite_block・ancient_debris・lodestone・blackstone・polished_blackstone・polished_blackstone_bricks・cracked_polished_blackstone_bricks・chiseled_polished_blackstone・gilded_blackstone・chiseled_nether_bricks・cracked_nether_bricks・quartz_bricks・tuff・polished_tuff・chiseled_tuff・tuff_bricks・chiseled_tuff_bricks・sulfur・polished_sulfur・sulfur_bricks・chiseled_sulfur・cinnabar・polished_cinnabar・cinnabar_bricks・chiseled_cinnabar・calcite・waxed_copper_block・waxed_exposed_copper・waxed_weathered_copper・waxed_oxidized_copper・waxed_cut_copper・waxed_exposed_cut_copper・waxed_weathered_cut_copper・waxed_oxidized_cut_copper・waxed_chiseled_copper・waxed_exposed_chiseled_copper・waxed_weathered_chiseled_copper・waxed_oxidized_chiseled_copper・dripstone_block・cobbled_deepslate・polished_deepslate・deepslate_tiles・deepslate_bricks・chiseled_deepslate・cracked_deepslate_bricks・cracked_deepslate_tiles・smooth_basalt・raw_iron_block・raw_copper_block・raw_gold_block・reinforced_deepslate
+
+**表 2: プロパティを持たず、canSurvive か getStateForPlacement を上書きする 86 個**
+
+「—」は上書きしない (既定のまま) の意味である。支えの条件は 05 付録 C.1 にある。
+
+| クラス (親の列) | canSurvive を宣言するクラス | getStateForPlacement を宣言するクラス | 数 | ブロックの名前 |
+|---|---|---|---|---|
+| AzaleaBlock → VegetationBlock → Block | VegetationBlock | — | 2 | azalea・flowering_azalea |
+| BambooSaplingBlock → Block | BambooSaplingBlock | — | 1 | bamboo_sapling |
+| BushBlock → VegetationBlock → Block | VegetationBlock | — | 2 | bush・red_shrub |
+| CactusFlowerBlock → VegetationBlock → Block | VegetationBlock | — | 1 | cactus_flower |
+| CarpetBlock → Block | CarpetBlock | — | 1 | moss_carpet |
+| ConcretePowderBlock → FallingBlock → Block | — | ConcretePowderBlock | 16 | (16 色)_concrete_powder |
+| CoralBlock → Block | — | CoralBlock | 5 | tube_coral_block・brain_coral_block・bubble_coral_block・fire_coral_block・horn_coral_block |
+| DryVegetationBlock → VegetationBlock → Block | VegetationBlock | — | 1 | dead_bush |
+| EyeblossomBlock → FlowerBlock → VegetationBlock → Block | VegetationBlock | — | 2 | open_eyeblossom・closed_eyeblossom |
+| FireflyBushBlock → VegetationBlock → Block | VegetationBlock | — | 1 | firefly_bush |
+| FlowerBlock → VegetationBlock → Block | VegetationBlock | — | 14 | dandelion・golden_dandelion・torchflower・poppy・blue_orchid・allium・azure_bluet・red_tulip・orange_tulip・white_tulip・pink_tulip・oxeye_daisy・cornflower・lily_of_the_valley |
+| FrogspawnBlock → Block | FrogspawnBlock | — | 1 | frogspawn |
+| KelpPlantBlock → GrowingPlantBodyBlock → GrowingPlantBlock → Block | GrowingPlantBlock | GrowingPlantBlock | 1 | kelp_plant |
+| LilyPadBlock → VegetationBlock → Block | VegetationBlock | — | 1 | lily_pad |
+| MushroomBlock → VegetationBlock → Block | MushroomBlock | — | 2 | brown_mushroom・red_mushroom |
+| NetherFungusBlock → VegetationBlock → Block | VegetationBlock | — | 2 | warped_fungus・crimson_fungus |
+| NetherRootsBlock → VegetationBlock → Block | VegetationBlock | — | 2 | warped_roots・crimson_roots |
+| NetherSproutsBlock → VegetationBlock → Block | VegetationBlock | — | 1 | nether_sprouts |
+| PathBlock → Block | PathBlock | PathBlock | 1 | dirt_path |
+| SeagrassBlock → VegetationBlock → Block | VegetationBlock | SeagrassBlock | 1 | seagrass |
+| ShortDryGrassBlock → DryVegetationBlock → VegetationBlock → Block | VegetationBlock | — | 1 | short_dry_grass |
+| SoulFireBlock → BaseFireBlock → Block | SoulFireBlock | BaseFireBlock | 1 | soul_fire |
+| SporeBlossomBlock → Block | SporeBlossomBlock | — | 1 | spore_blossom |
+| TallDryGrassBlock → DryVegetationBlock → VegetationBlock → Block | VegetationBlock | — | 1 | tall_dry_grass |
+| TallGrassBlock → VegetationBlock → Block | VegetationBlock | — | 2 | short_grass・fern |
+| TorchBlock → BaseTorchBlock → Block | BaseTorchBlock | — | 3 | torch・soul_torch・copper_torch |
+| TwistingVinesPlantBlock → GrowingPlantBodyBlock → GrowingPlantBlock → Block | GrowingPlantBlock | GrowingPlantBlock | 1 | twisting_vines_plant |
+| WeepingVinesPlantBlock → GrowingPlantBodyBlock → GrowingPlantBlock → Block | GrowingPlantBlock | GrowingPlantBlock | 1 | weeping_vines_plant |
+| WitherRoseBlock → FlowerBlock → VegetationBlock → Block | VegetationBlock | — | 1 | wither_rose |
+| WoolCarpetBlock → CarpetBlock → Block | CarpetBlock | — | 16 | (16 色)_carpet |
+
+- getStateForPlacement だけを上書きするのは、ConcretePowderBlock (16) と CoralBlock (5) の 21 個である。CoralBlock は、置く状態を決める時に乱数を引いて予約を積む (04 §4.15)。
+- 両方を上書きする 6 個は、kelp_plant・twisting_vines_plant・weeping_vines_plant・dirt_path・seagrass・soul_fire である。
+
+**表 3: プロパティを持たず、クラスが Block の子で、どちらも上書きしない 134 個**
+
+| クラス (親の列) | 数 | ブロックの名前 |
+|---|---|---|
+| AirBlock → Block | 3 | air・void_air・cave_air |
+| AmethystBlock → Block | 1 | amethyst_block |
+| BeaconBlock → BaseEntityBlock → Block | 1 | beacon |
+| BonemealableFeaturePlacerBlock → Block | 2 | moss_block・pale_moss_block |
+| BuddingAmethystBlock → AmethystBlock → Block | 1 | budding_amethyst |
+| CartographyTableBlock → Block | 1 | cartography_table |
+| CauldronBlock → AbstractCauldronBlock → Block | 1 | cauldron |
+| ColoredFallingBlock → FallingBlock → Block | 1 | gravel |
+| CraftingTableBlock → Block | 1 | crafting_table |
+| CryingObsidianBlock → Block | 1 | crying_obsidian |
+| DragonEggBlock → FallingBlock → Block | 1 | dragon_egg |
+| DropExperienceBlock → Block | 16 | gold_ore・deepslate_gold_ore・iron_ore・deepslate_iron_ore・coal_ore・deepslate_coal_ore・nether_gold_ore・lapis_ore・deepslate_lapis_ore・diamond_ore・deepslate_diamond_ore・emerald_ore・deepslate_emerald_ore・nether_quartz_ore・copper_ore・deepslate_copper_ore |
+| EnchantingTableBlock → BaseEntityBlock → Block | 1 | enchanting_table |
+| EndGatewayBlock → BaseEntityBlock → Block | 1 | end_gateway |
+| EndPortalBlock → BaseEntityBlock → Block | 1 | end_portal |
+| FlowerPotBlock → Block | 40 | flower_pot・potted_torchflower・potted_oak_sapling・potted_spruce_sapling・potted_birch_sapling・potted_jungle_sapling・potted_acacia_sapling・potted_cherry_sapling・potted_dark_oak_sapling・potted_pale_oak_sapling・potted_poplar_sapling・potted_mangrove_propagule・potted_fern・potted_dandelion・potted_golden_dandelion・potted_poppy・potted_blue_orchid・potted_allium・potted_azure_bluet・potted_red_tulip・potted_orange_tulip・potted_white_tulip・potted_pink_tulip・potted_oxeye_daisy・potted_cornflower・potted_lily_of_the_valley・potted_wither_rose・potted_red_mushroom・potted_brown_mushroom・potted_dead_bush・potted_cactus・potted_bamboo・potted_crimson_fungus・potted_warped_fungus・potted_crimson_roots・potted_warped_roots・potted_azalea_bush・potted_flowering_azalea_bush・potted_open_eyeblossom・potted_closed_eyeblossom |
+| HalfTransparentBlock → Block | 1 | blue_ice |
+| HoneyBlock → HalfTransparentBlock → Block | 1 | honey_block |
+| IceBlock → HalfTransparentBlock → Block | 1 | ice |
+| InfestedBlock → Block | 6 | infested_stone・infested_cobblestone・infested_stone_bricks・infested_mossy_stone_bricks・infested_cracked_stone_bricks・infested_chiseled_stone_bricks |
+| LavaCauldronBlock → AbstractCauldronBlock → Block | 1 | lava_cauldron |
+| MagmaBlock → Block | 1 | magma_block |
+| MudBlock → Block | 1 | mud |
+| NetherrackBlock → Block | 1 | netherrack |
+| NyliumBlock → Block | 2 | warped_nylium・crimson_nylium |
+| PowderSnowBlock → Block | 1 | powder_snow |
+| PoweredBlock → Block | 1 | redstone_block |
+| PumpkinBlock → Block | 1 | pumpkin |
+| RootedDirtBlock → Block | 1 | rooted_dirt |
+| SandBlock → ColoredFallingBlock → FallingBlock → Block | 2 | sand・red_sand |
+| SculkBlock → DropExperienceBlock → Block | 1 | sculk |
+| SlimeBlock → HalfTransparentBlock → Block | 1 | slime_block |
+| SmithingTableBlock → CraftingTableBlock → Block | 1 | smithing_table |
+| SoulSandBlock → Block | 1 | soul_sand |
+| SpawnerBlock → BaseEntityBlock → Block | 1 | spawner |
+| SpongeBlock → Block | 1 | sponge |
+| StainedGlassBlock → TransparentBlock → HalfTransparentBlock → Block | 16 | (16 色)_stained_glass |
+| StructureVoidBlock → Block | 1 | structure_void |
+| TestInstanceBlock → BaseEntityBlock → Block | 1 | test_instance_block |
+| TintedGlassBlock → TransparentBlock → HalfTransparentBlock → Block | 1 | tinted_glass |
+| TransparentBlock → HalfTransparentBlock → Block | 1 | glass |
+| WeatheringCopperFullBlock → Block | 12 | copper_block・exposed_copper・weathered_copper・oxidized_copper・cut_copper・exposed_cut_copper・weathered_cut_copper・oxidized_cut_copper・chiseled_copper・exposed_chiseled_copper・weathered_chiseled_copper・oxidized_chiseled_copper |
+| WebBlock → Block | 1 | cobweb |
+| WetSpongeBlock → Block | 1 | wet_sponge |
 
 ---
 

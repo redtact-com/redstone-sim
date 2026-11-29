@@ -277,7 +277,13 @@ Level ごとに 1 個である。ディメンションをまたいで共有し�
   setBlock はこれを使わない。使うのはコマンドの座標の引数で、/setblock と /fill は、座標が読み込み済みで、かつこの範囲の内であることを先に確かめる (範囲の外はコマンドのエラーになる)。
   ほかの使い手は足場と粉雪のバケツの設置・ロードストーンのコンパス・爆発である。
 - ピストンの押せるかの判定は、高さのほかにワールドボーダーを見る (→ 05 §4.6.2)。ワールドボーダーの値はここでは読んでいない。
-- エンジンの枠 (1 辺 4096 マス) は水平の上限よりずっと狭いので、水平の判定は枠の判定に吸われる。高さだけを見る今の形で、overworld の結果は同じになる。
+- **水平の判定を枠の判定に任せてよいのは、エンジンの枠が原点に固定されている作りの時だけである** (2026-11-29 に直した)。
+  枠が「原点を含む 1 辺 4096 マス」のように固定なら、枠は水平の上限よりずっと狭い。水平の判定は枠の判定に吸われ、高さだけを見る形で overworld の結果は同じになる。
+  枠が今ある格子に合わせて動く作りでは、これは成り立たない。空の世界ではどの座標にも最初のセクションを置けるので、水平の範囲の外にも書けてしまう。
+  - この作りでは、**エンジンが水平の判定を自分で持つ**。書き込み (読み込み・置く・/setblock に当たる入力) は、チャンク座標の x か z の絶対値が 2,097,061 を超えたら、高さの外と同じに断る (偽を返し、通知を 1 つも出さない)。
+  - ブロック座標で書くと、内は −33,552,976 以上 33,552,991 以下である。外の最初のマスは −33,552,977 と 33,552,992 である。
+  - 読む側も同じ範囲で分ける。外は、ブロックが void_air・流体が空・BE が無し、と読む (→ 05 §4.7.6)。
+  - 予約 (scheduleTick) は、高さも水平も見ない。見るのは「その位置のチャンクの入れ物があるか」だけである (→ 02 §4.2)。高さの外の座標にも予約は積める (§4.15)。
 
 ### 4.2 LevelChunk#setBlockState
 
@@ -762,7 +768,18 @@ SU は残り回数を 1 減らして実行する [26.3 読解: InstantNeighborUp
 | StandingAndWallBlockItem | トーチ・レッドストーントーチ・看板・旗など、床 (か天井) 用と壁用のブロックが別の物 | 手順 4〜6 を差し替える。壁用のブロックの置く状態は、初めに 1 回だけ作る (壁用のブロックが、自分で横の向きを近い順に試して、支えのある最初の向きを選ぶ)。そのうえで候補の順 (BlockPlaceContext#getNearestLookingDirections。→ 09 §4.1) に進み、床用の向きなら床用の置く状態を、横の向きなら (どの横でも) その同じ壁用の状態を試し、canSurvive が真の最初の物を使う。床用の逆の向き (トーチなら上) は試さない。だから、横の向きが下より先に来れば、どこかの横に支えがある限り壁に付く。例: 南を向いて浅く見下ろし (順は南・下・西…)、置く先の南隣に支えが無く、西隣と真下が頑丈な時は、南の番で西の壁に付いた壁用の状態 (facing = east) が通る。床置きにはならない。レッドストーントーチも同じである |
 | DoubleHighBlockItem | ドア・2 マスの花や草・小さなドリップリーフ | 手順 7 の前に、置く先の真上へ空気 (水の中なら水) をフラグ 27 で書く。上半分は setPlacedBy が置く (→ 11 §4.3) |
 
-足場・吊り看板・ゲームマスター用のブロックのアイテムにも上書きがあるが、回路には効かないので読んでいない。
+BlockItem の子クラスは、上の 2 つのほかに 7 つある (26.3 の world/item で、BlockItem・StandingAndWallBlockItem を親に持つクラスを数えた)。どれも、置く状態を決める段で世界を書かない。
+
+| アイテムのクラス | 使うブロック | 変える所 |
+|---|---|---|
+| ScaffoldingBlockItem | scaffolding | 手順 3 で、置く先を足場の列の先へずらす。手順 5 の支えを見ない (BlockItem#mustSurvive が偽)。探す先が高さの上限を超えると、プレイヤーへ建築の高さの通知を送る (世界は変えない) |
+| GameMasterBlockItem | コマンドブロック 3 種・structure_block・jigsaw・test_block・test_instance_block | プレイヤーに権限が無ければ、手順 4 で「無し」を返す |
+| HangingSignItem | 吊り看板 | StandingAndWallBlockItem の支えの確かめに、壁掛けの左右の支え (WallHangingSignBlock#canPlace) を足す |
+| PlayerHeadItem・BannerItem | 頭・旗 | 設置の手順は StandingAndWallBlockItem のまま |
+| PlaceOnWaterBlockItem | lily_pad・frogspawn | 押したブロックを使わない。視線が当たったブロックか水源のマスの、1 つ上のマスを押したことにする。その後は上の手順どおり |
+| SolidBucketItem | powder_snow (粉雪のバケツ) | 設置が成功した後に、手のアイテムを空のバケツに替える。置く手順は変えない |
+
+置く状態を決める段 (手順 2〜6) で世界を変える物は、§4.15 にまとめた (サンゴブロック・伸びる植物の先端・dirt_path の 3 クラスだけ)。
 
 **setPlacedBy を上書きするクラス** (world/level/block の全クラスを数えた。Block のほかに 17 個。Block の既定は空)
 
@@ -897,6 +914,56 @@ SU は残り回数を 1 減らして実行する [26.3 読解: InstantNeighborUp
   クライアントが空気を壊すパケットを送る場面があるかは、サーバーのコードからは決まらない。
 - エンジンでは「air を壊しても何も起きない」として持てばよい (GameEvent を持たない間)。エンジンが air しか持たない間は、これで足りる。cave_air を持つ時は、上の違いを入れる。
   水源などの流体のブロックも、書くブロックが今と同じになるので何も起きない (§4.10)。
+
+### 4.15 置く状態を決める段で世界を変える物 (設置が断られた時に残る副作用)
+
+プレイヤーの設置の手順 (§4.13) のうち、書き込み (手順 7) より前の段で世界を変える物を、ここに全部書く。手順の番号は §4.13 の表の物である。
+
+[26.3 読解: CoralBlock#getStateForPlacement・#scanForWater, GrowingPlantBlock#getStateForPlacement, GrowingPlantHeadBlock#getStateForPlacement, KelpBlock#getStateForPlacement, PathBlock#getStateForPlacement・#canSurvive, Block#pushEntitiesUp, Level#getRandom, LevelTicks#schedule, ServerLevel#tickBlock, DoorBlock#getStateForPlacement, DoublePlantBlock#getStateForPlacement]
+
+手順 2〜6 は、ほとんどのブロックで世界を読むだけである。**世界を変えるのは、次の 3 クラスだけである**。どれも手順 4 (置く状態を決める所) で起きる。
+
+| クラス#メソッド | ブロック | 世界を変えること | 起きる条件 |
+|---|---|---|---|
+| CoralBlock#getStateForPlacement | 生きたサンゴブロック 5 種 (tube_coral_block・brain_coral_block・bubble_coral_block・fire_coral_block・horn_coral_block) | **主乱数の nextInt (上限 40) を 1 回引き、置く先のマスに自分 (そのサンゴブロック) の予約を積む**。遅延は 60 + 引いた値 (60〜99 gt)、優先度は 0 | 置く先の 6 隣のどれにも水 (タグ water の流体) が無い時だけ。水があれば、引かず、積まない |
+| GrowingPlantBlock#getStateForPlacement (先端のクラスは GrowingPlantHeadBlock の「乱数を受ける版」へ進む) | kelp・twisting_vines・weeping_vines・cave_vines (アイテムは glow_berries) | **主乱数の nextInt (上限 25) を 1 回引き、age (0〜24) にする**。予約は積まない | 伸びる向きの隣が、同じ植物の先端でも胴でもない時だけ。隣が同じ植物なら、引かずに胴のブロックの既定の状態を返す (→ 11 付録 F.5) |
+| PathBlock#getStateForPlacement (Block#pushEntitiesUp を呼ぶ) | dirt_path | 置く状態を dirt に替え、dirt と道の当たり判定の差 (上の 1 ピクセル) に重なるエンティティを上へ動かす。乱数も予約も無い | 置く先で道が存続できない時だけ (真上が legacy solid で、フェンスゲートでない) |
+
+- 数え方: world/level/block 以下で getStateForPlacement を宣言する 117 クラス (00 §4.3) の本体を全部読み、そこから同じクラスと親のメソッドへたどれる呼び出しも読んだ。
+  探したのは、乱数を引く・予約を積む・ブロックを書く・エンティティを動かす・音やイベントを出す、の 5 つである。当たったのは上の 3 クラスだけだった。
+  手順 2 の canBeReplaced (15 クラス)・手順 5 の canSurvive (64 クラス)・手順 6 の重なりの確かめも同じに読んだ。世界を変える物は 1 つも無い。
+- **別のマスを書く物は、手順 2〜6 には無い**。別のマスを書くのは、手順 7 の DoubleHighBlockItem と、手順 9 の setPlacedBy だけである (どちらも §4.13 の表)。
+- 似ているが世界を変えない物: FarmlandBlock#getStateForPlacement (存続できなければ dirt を返すだけで、エンティティは動かさない)・ConcretePowderBlock (水に触れていれば固まった後のブロックを返す)・NoteBlock (上下から楽器を決める)・LeavesBlock (距離を数える)。どれも読むだけである。
+- kelp は、置く先が水源 (水のタグで、満ちた流体) でなければ、乱数を引く前に「無し」を返す (手順 4 の FAIL)。
+- StandingAndWallBlockItem は、壁用のブロックの getStateForPlacement を 1 回、床用を多くて 1 回呼ぶ。このアイテムが使うブロック (トーチ・看板・旗・頭・サンゴの扇ほか) の getStateForPlacement は、どれも読むだけである。サンゴの扇が枯れる予約は、設置フック (onPlace) が書き込みの中で積む。
+
+**問い 1: 伸びる植物の nextInt が引くのは主乱数か**。主乱数である。
+GrowingPlantBlock#getStateForPlacement は、設置の文脈の Level から Level#getRandom で乱数を取って渡す。ServerLevel はこれを上書きしないので、Level の random そのもの (→ 18 §4.6.1) である。
+形状更新の側 (→ 11 付録 F.5) と同じ 1 本の列を進める。CoralBlock#getStateForPlacement の nextInt も同じ主乱数である。
+
+**問い 2: 置く状態を決めた後に設置が断られた時、引いた乱数と積んだ予約は残るか**。**残る**。巻き戻す処理はどこにも無い。
+手順 4 の副作用は、置く状態を返した時点で世界に入っている。その後の手順 5・6・7 は、FAIL を返すだけである。
+
+| 断られる所 | サンゴブロック | 伸びる植物の先端 | dirt_path |
+|---|---|---|---|
+| 手順 4 が「無し」 | 起きない (常に状態を返す) | kelp だけ。水源でなければ、乱数を引く前に断る。何も残らない | 起きない |
+| 手順 5 (支え) | 断られない (canSurvive を上書きしない) | 根元側に付けられない時に断られる。**乱数は 1 回進んだまま** | 断られない (dirt に替わった後で、dirt は canSurvive を上書きしない) |
+| 手順 6 (エンティティと重なる) | 断られうる (形が立方体)。**乱数は 1 回進み、予約も残る** | 断られない (当たり判定が無い) | 断られうる。動かしたエンティティは動いたまま |
+| 手順 7 (範囲の外。最上段の上面を押した設置など) | **乱数は 1 回進み、予約は範囲の外の座標に残る** | 最上段の上面を押した twisting_vines と、最下段の下面を押した weeping_vines・cave_vines で起きる。**乱数は 1 回進んだまま** | 上の端では、何も残らない (置く先の真上が範囲の外で legacy solid でないので、道のまま置こうとして、書き込みで断られる)。下の端では、真上 (押したブロック) が legacy solid なら dirt に替わり、重なるエンティティがいれば動いたまま |
+
+- 残った予約は、60〜99 gt 後に 1 回だけ発火する。その時に置く先のマスが同じサンゴブロックでなければ、何も起きずに消える (→ 02 §4.6 の手順 3)。
+- 残っている間は、(位置, 種類) の組を占める (→ 02 §4.2)。**その間に同じ種類のサンゴブロックを同じマスに置くと、新しい予約は積まれない** (先勝ち)。乱数だけがもう 1 回進む。
+  置いたサンゴブロックが枯れるかは、断られた時の予約の時刻に見られる (置いた時から 60〜99 gt 後ではない)。例: 自分が立っているマスに置こうとして手順 6 で断られ、どいてから置く。
+  種類は Block ごとなので、tube_coral_block の予約は brain_coral_block を止めない。
+- 手順 7 で残る予約は、高さの外の座標にある。予約は範囲を見ずに積める (§4.1 の範囲の値の最後の項目)。発火しても、範囲の外は void_air と読まれるので何も起きない。
+- 最上段の上面を押してサンゴブロックを置こうとした時の「6 隣に水が無い」は、ふつう成り立つ (範囲の外の流体は空)。押したブロックが水を含んでいれば、真下に水があるので、引かず、積まない。
+- DoubleHighBlockItem が真上に書くのは、手順 4〜6 が通った後である。そして、真上を書いて自分の書き込みだけが偽になる場合は無い。
+  ドア・2 マスの草花・small_dripleaf の getStateForPlacement は、置く先が最上段か、真上が置き換え可能でなければ「無し」を返す。だから範囲の上の端では手順 4 で断られる。
+  下の端 (最下段の下面を押す) では、真上は押したブロックで、置き換え可能でない。ここも手順 4 で断られる。
+- **エンジンでは**: 置く状態の口を「世界を読むだけ」にし、断る時に世界を何も変えない形は、この 3 クラスを入れない間は実機と同じ結果になる。
+  3 クラスを入れる時は、口が「置く状態」と一緒に「引く乱数の回数と積む予約」を返し、骨格がそれを手順 5 の**前**に世界へ入れる。断られても取り消さない。
+  乱数の列は実機と同じにできない (→ 18 §4.6.5)。効くのは、サンゴブロックの予約の遅延 (60〜99 gt のどれか) と、先端の age (0〜24 のどれか) である。
+- ここは読んだだけで決まる。実機で確かめる回路は §8 の P12 に書いた。
 
 ---
 
@@ -1286,6 +1353,17 @@ Rust のエンジンの正解は 26.3 で撮るので、オラクルの側に足
 | 観測 | 壊した tick の盤面 (ダストの power と形・ランプは 4 gt 後に消える)。P10 と組にして、「壊す → 同じ物を置く」で元の盤面に戻るか |
 | 追加 | クリエイティブの偽プレイヤーで空気 (air) のマスを壊し、盤面が変わらないこと。隣にスカルクセンサーを置けば、block_destroy に反応すること (§4.14 の読解の確かめ) も見られる |
 
+### P12. place-refused-side-effect (断られた設置の副作用が残ること)
+
+| 項目 | 内容 |
+|---|---|
+| 目的 | 置く状態を決める段の副作用 (乱数と予約) が、設置を断られても残ること (§4.15) |
+| 配置 | 水の無い所の石の上のマス P。P に防具立てを 1 つ立てる (手順 6 で断らせる) |
+| 操作 | tick t に、偽プレイヤーが tube_coral_block を P へ置こうとする (断られる)。防具立てを消し、tick t + 20 にもう 1 回置く (置ける) |
+| 観測 | P の予約の一覧 (発火の時刻) と、P が dead_tube_coral_block に変わる tick |
+| 期待 (読解) | 予約は 1 件だけで、発火は t + 60〜t + 99 のどこかである。変わる tick も同じで、t + 20 から数えた 60〜99 ではない。乱数の値は決められないので、合否は「予約が 1 回目の時刻のまま」で見る |
+| 手段 | 上の「プレイヤーの設置と破壊を撮る手段」の偽プレイヤー。予約の一覧を読む口が要る |
+
 ---
 
 ## 9. 既存資料との食い違い
@@ -1406,6 +1484,9 @@ Rust のエンジンの正解は 26.3 で撮るので、オラクルの側に足
 - 26.3 BlockItem#useOn・#place・#getPlacementState・#canPlace・#mustSurvive・#placeBlock・#updatePlacementContext
 - 26.3 BlockPlaceContext (コンストラクタ・#getClickedPos・#canPlace・#getNearestLookingDirections)・UseOnContext#getHorizontalDirection
 - 26.3 StandingAndWallBlockItem#getPlacementState・DoubleHighBlockItem#placeBlock
+- 26.3 ScaffoldingBlockItem#updatePlacementContext・#mustSurvive、GameMasterBlockItem#getPlacementState、HangingSignItem#canPlace、PlaceOnWaterBlockItem#use・#useOn、SolidBucketItem#useOn (BlockItem の子クラスの全部。world/item を検索)
+- 26.3 getStateForPlacement を宣言する 117 クラス・canSurvive を宣言する 64 クラス・canBeReplaced を宣言する 15 クラスの本体 (世界を変える呼び出しの有無だけ)。中身を読んだのは CoralBlock#getStateForPlacement・#scanForWater・#tick、GrowingPlantBlock#getStateForPlacement・#canSurvive、GrowingPlantHeadBlock#getStateForPlacement、KelpBlock#getStateForPlacement、PathBlock#getStateForPlacement・#canSurvive、FarmlandBlock#getStateForPlacement、Block#pushEntitiesUp、DoorBlock#getStateForPlacement、DoublePlantBlock#getStateForPlacement、SmallDripleafBlock#getStateForPlacement
+- 26.3 Level#getRandom・Level#isInValidBounds、ChunkPos#isValid、LevelTicks#schedule (範囲を見ないこと)
 - 26.3 BlockBehaviour#canBeReplaced (設置版)・#canSurvive の既定、CollisionGetter#isUnobstructed・EntityGetter#isUnobstructed
 - 26.3 Block#getStateForPlacement・#setPlacedBy・#playerWillDestroy・#destroy・#playerDestroy の既定
 - 26.3 setPlacedBy を上書きする 17 クラスと、playerWillDestroy を上書きする 11 クラスの宣言 (world/level/block の全クラスを検索)。中身を読んだのは DiodeBlock・PistonBaseBlock・TripWireHookBlock・CrafterBlock・DoorBlock・JukeboxBlock と、TripWireBlock・TntBlock・DoorBlock・DoublePlantBlock・PistonHeadBlock・BaseFireBlock
