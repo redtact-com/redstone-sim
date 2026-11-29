@@ -131,7 +131,13 @@ DiodeBlock#isDiode は「ブロックが DiodeBlock の派生か」だけを見�
 | comparator | mode | compare・subtract | compare | この順で並ぶ。cycle は compare → subtract → compare |
 | comparator | powered | true・false | false | 点灯。出力値そのものは持たない |
 
-プロパティの登録順は、repeater が facing・delay・locked・powered、comparator が facing・mode・powered である [26.3 読解: RepeaterBlock#createBlockStateDefinition, ComparatorBlock#createBlockStateDefinition]。状態 ID の採番に効く (→ 05_signals-and-block-properties.md)。
+クラスがプロパティを宣言する順は、repeater が facing・delay・locked・powered、comparator が facing・mode・powered である [26.3 読解: RepeaterBlock#createBlockStateDefinition, ComparatorBlock#createBlockStateDefinition]。
+**この宣言の順は、状態の並びにも状態 ID にも効かない** (2026-11-29 に直した。前は「状態 ID の採番に効く」と書いていたが、誤りだった)。
+状態の並びは、プロパティを**名前の辞書順**に並べた直積で決まる (→ 05 §3.3)。repeater は delay・facing・locked・powered、comparator は facing・mode・powered の順で、名前が最後の powered が一番速く回る。
+
+- repeater の 64 状態の添字は ((delay の添字 × 4 + facing の添字) × 2 + locked の添字) × 2 + powered の添字 である。真偽の値は true が 0・false が 1 である (→ 05 §3.2)。
+- 26.3 の repeater の状態 ID は 8704〜8767 である。最初の状態 (8704) は delay 1・north・locked 真・powered 真、既定の状態 (delay 1・north・偽・偽) は添字 3 で 8707 である。
+- 26.3 の登録を回して、全 64 状態の並びがこの式どおりであることを確かめた (05 §3.7 B の書き出し)。
 
 ### 3.2 BlockEntity (コンパレーターだけ)
 
@@ -165,7 +171,7 @@ BlockEntity が無い位置では、出力値は 0 として読まれる [26.3 �
 
 ### 3.4 面の支え (ダイオードが出す側)
 
-[26.3 読解: DiodeBlock#getShape, Blocks の REPEATER・COMPARATOR の登録, BlockStateBase#isFaceSturdy / 状態ダンプで全状態を照合]
+[26.3 読解: DiodeBlock#getShape, Blocks の REPEATER・COMPARATOR の登録, BlockStateBase#isFaceSturdy, SupportType / 状態ダンプで全状態を照合]
 
 ダイオードの上や横に物を置けるかは、ダイオードの面の支えで決まる。値は 1 状態につき 6 面 × 3 種 (FULL・CENTER・RIGID) の 18 個である。求め方は 05 §4.7.5 にある。
 
@@ -174,15 +180,22 @@ BlockEntity が無い位置では、出力値は 0 として読まれる [26.3 �
 | repeater (64 状態すべて) | 当たり判定あり。輪郭は 16 × 2 × 16 の板 (高さ 0〜2 ピクセル) | 同じ板 | FULL・CENTER・RIGID とも**真** | 3 種とも偽 | 3 種とも偽 |
 | comparator (16 状態すべて) | 同じ | 同じ板 | 3 種とも**真** | 3 種とも偽 | 3 種とも偽 |
 
-- リピーターの 18 個は「下面の 3 個だけが真、残りの 15 個は偽」である。**facing・delay・locked・powered のどれでも変わらない**。
+- リピーターの 18 個は「下面の 3 個だけが真、残りの 15 個は偽」である。**facing・delay・locked・powered のどれでも変わらない**。コンパレーターも、facing・mode・powered のどれでも変わらない。
   DiodeBlock は輪郭の形を 1 つだけ持ち、状態を見ずに返す。RepeaterBlock・ComparatorBlock・親の HorizontalDirectionalBlock は、輪郭も当たり判定も支えの形も上書きしない。動的形状でもない。
 - 求め方は 05 §4.7.5 の手順どおりである。板はブロックの底 (y = 0) に接するので、下面の断面は全面になり、3 種とも真になる。
   板の上は y = 2 ピクセルで、ブロックの天井 (y = 16) に届かない。上面の断面は空で、3 種とも偽である。
-  横の 4 面は、板の端が境界に接するが、断面は高さ 2 ピクセルの帯 (16 × 2) である。全面でなく (FULL が偽)、中央の 7〜9 に届かず (CENTER が偽)、外周の枠の上と左右を含まない (RIGID が偽)。
-- だから、**リピーターの上と横には何も付かない**。上にダスト・レバー・ボタン・トーチ・感圧板・リピーターは置けず、横にレバー・ボタン・壁トーチは付かない。
+  横の 4 面は、板の端が境界に接するが、断面は高さ 2 ピクセルの帯 (16 × 2) である。帯は y = 2 で止まり、y = 10 に届かない (CENTER が偽)。全面でない (FULL と RIGID が偽)。横の面の基準は 05 §4.7.5 の手順 3 にある。
+  状態表の 18 個には、ダンプ (05 §3.7 B) の値を使う。
+- だから、**面の支えを求める物は、リピーターの上にも横にも付かない** (2026-11-29 に直した。前は「何も付かない」と書いていたが、言い過ぎだった)。
+  上に置けない物: ダスト・床のレバーとボタン・トーチ・感圧板・リピーターとコンパレーター・レール。横に付かない物: レバー・ボタン・壁トーチ。
+- **面の支えを見ない物は、付く**。面の支えの値とは別の判定だからである [26.3 読解: CarpetBlock#canSurvive, ItemFrame#survives, HangingEntity#survives]。
+  - カーペット (moss_carpet と 16 色のカーペット。pale_moss_carpet の土台も同じ) は、真下が空気でなければ残る。リピーターの上に載る。
+  - 額縁と光る額縁は、取り付け先が legacy solid か、**横向きの額縁で取り付け先がダイオード**なら残る。リピーターの横の 4 面に付く。上面と下面には付かない。
+  - 絵は、支えの範囲のブロックが全部「legacy solid かダイオード」なら残る。リピーターの横に付く。
+  - 支えを求めないブロック (石など。canSurvive が既定の真) は、もともとどこにでも置ける。リピーターの上や横のマスにも置ける。
   ダストの上り接続 (横の隣の上面と側面を見る。→ 05 §4.7.5 の表) でも、リピーターは「載せられない」相手である。
 - 下面が真なのは形のうえの値で、ふつうの盤面では効かない。リピーターの真下には足場のブロックがあり、下面に何かを付けるマスが空かないからである。
-  足場を失ったリピーターは、NC を受けた時に壊れる (§4.6)。状態表には、形どおり真で入れる。
+  足場を失ったリピーターは、真下からの形状更新 (§4.15) か NC (§4.6) で壊れる。ふつうは、先に来る NC で壊れる。状態表には、形どおり真で入れる。
 - ダンプは、26.3 の全状態について、空のブロック取得器と原点で BlockStateBase#isFaceSturdy を 6 方向 × 3 種で問うた物である (05 §3.7 B)。読んだ形から求めた値と、全状態で一致した。
 
 ---
@@ -749,7 +762,7 @@ POWERED を書くのは flag 2 なので、P の 6 近傍への近隣更新は�
 ### 5.10 足場と上下
 
 ダイオードは真下の上面が RIGID で sturdy なら立つ (→ 05_signals-and-block-properties.md)。真下が導体かどうかは関係ない。
-ダイオード自身は、上面も横の面も支えにならない (facing・delay・locked・powered に依らない。§3.4)。ダイオードの上にダストやダイオードは置けず、横にレバーやボタンは付かない。
+ダイオード自身は、上面も横の面も支えにならない (状態に依らない。§3.4)。ダイオードの上にダストやダイオードは置けず、横にレバーやボタンは付かない。カーペット・額縁・絵のように、面の支えを見ない物は付く (§3.4)。
 ダイオードは上下へ信号を出さず、上下から入力も読まない。上下で効くのは「足場」と「LOCKED の再計算の契機 (形状更新)」だけである。
 
 ### 5.11 willTickThisTick を見る場所の違い
@@ -1064,7 +1077,7 @@ vanilla と同じ単位で切ると、差分を追いやすい。
 - 26.3 RepeaterBlock#shouldRedstoneWireConnectTo — FACING かその逆
 - 26.3 RepeaterBlock#isLocked — 側面の値 > 0
 - 26.3 RepeaterBlock#sideInputDiodesOnly — 真
-- 26.3 RepeaterBlock#createBlockStateDefinition — facing・delay・locked・powered
+- 26.3 RepeaterBlock#createBlockStateDefinition — 宣言の順は facing・delay・locked・powered。状態の並びには効かない (並びは名前順。§3.1)
 - 26.3 ComparatorBlock#getDelay — 2
 - 26.3 ComparatorBlock#updateShape — 下で足場なし → 空気
 - 26.3 ComparatorBlock#getOutputSignal — BlockEntity の値。無ければ 0
@@ -1077,7 +1090,9 @@ vanilla と同じ単位で切ると、差分を追いやすい。
 - 26.3 ComparatorBlock#refreshOutputState — 保持値を更新。値が違うか compare なら POWERED を合わせ (flag 2)、前方更新
 - 26.3 ComparatorBlock#tick — refreshOutputState を呼ぶだけ
 - 26.3 ComparatorBlock#triggerEvent — BlockEntity へ渡す
-- 26.3 ComparatorBlock#createBlockStateDefinition — facing・mode・powered
+- 26.3 ComparatorBlock#createBlockStateDefinition — facing・mode・powered (名前順と同じ)
+- 26.3 DiodeBlock#getShape — 状態を見ずに、16 × 2 × 16 の板を 1 つ返す (§3.4)
+- 26.3 BlockStateBase#isFaceSturdy・SupportType (FULL・CENTER・RIGID の判定。§3.4)・CarpetBlock#canSurvive・ItemFrame#survives・HangingEntity#survives (面の支えを見ない物。§3.4)
 - 26.3 ComparatorBlockEntity#saveAdditional / #loadAdditional — キー OutputSignal、欠けたら 0
 - 26.3 ComparatorBlockEntity#getOutputSignal / #setOutputSignal — 検査なしの読み書き
 - 26.3 ComparatorMode — compare・subtract の順

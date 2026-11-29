@@ -319,6 +319,7 @@ getControlInputSignal の手順 (q はダイオードの左右の隣、d はダ�
 
 [26.3 読解: 各クラスの getSignal・ownSignal・getDirectSignal・isSignalSource・shouldRedstoneWireConnectTo]
 26.3 で isSignalSource が真のブロックは 57 種 (状態ダンプ)。「取り付け先」は素子が付いている支えのブロックを指す。
+**isSignalSource の答えが、同じブロックの状態の間で割れるブロックは、26.3 に 1 つも無い**。57 種は全状態で真、残りの 1,229 種は全状態で偽である (2026-11-29 に、登録を回して全 35,723 状態を問うた。§3.7 B)。上書きするクラスは、どれも状態を見ずに真を返す。だから、信号源かどうかはブロックの単位で持ってよい。状態で変わるのは、信号の強さ (getSignal・getDirectSignal) のほうである。
 
 | クラス (26.3) | ブロック | 弱い信号 (getSignal) | 強い信号 (getDirectSignal) | ダストの接続 |
 |---|---|---|---|---|
@@ -621,8 +622,8 @@ reinforced_deepslate, lodestone, nether_portal, end_portal, end_gateway, barrier
    空の形の面は空で、立方体の面は全面である。
 3. SupportType ごとに面の形を見る。
    - FULL: 面の形が全面 (16×16 ピクセル) に等しい。
-   - CENTER: 面の形が、中央の 2×2 ピクセル (7〜9) を全部含む。
-   - RIGID: 面の形が、外周の 2 ピクセル幅の枠 (全面から中央の 12×12 を抜いた形) を全部含む。
+   - CENTER: 面の形が、中央の 2×2 ピクセル (7〜9) を全部含む。これは上面と下面の言い方である。基準の形は「横の中央 7〜9・高さ 0〜10 の柱」なので、横の 4 面では「面の横の中央 7〜9 が、y 0〜10 まで覆われること」になる。
+   - RIGID: 面の形が、外周の 2 ピクセル幅の枠 (全面から中央の 12×12 を抜いた形) を全部含む。これも上面と下面の言い方である。基準の形は「立方体から、横の中央 12×12・高さ全部の柱を抜いた形」なので、横の 4 面では「全面であること」になり、FULL と同じである。26.3 で横の面の CENTER・RIGID を問う所は無い (値は 07 §3.4 のように、状態表の列として持つだけ)。
 4. SupportType を渡さない問い合わせは FULL である。
 
 - 値は 1 状態につき 6 方向 × 3 種 = **18 個**である。動的形状でないブロックは、状態のキャッシュを作る時に「空のブロック取得器・原点」で 18 個を計算して持つ。
@@ -1314,6 +1315,13 @@ VegetationBlock#updateShape は、向きによらず SU のたびに存続を見
 | HangingRootsBlock | hanging_roots | 真上の下面が FULL で頑丈 | 上だけ | その場 |
 | HangingMossBlock | pale_hanging_moss | 真上の下面が満ちる (支えの形か当たり判定) か、真上が pale_hanging_moss | 全方向 | 1 gt |
 
+**水に関わるもの** (2026-11-29 に足した) [26.3 読解: SeagrassBlock#mayPlaceOn・#getStateForPlacement・#updateShape, FrogspawnBlock#canSurvive・#updateShape・#tick, data のタグ supports_frogspawn・cannot_support_seagrass]
+
+| クラス | ブロック | 存続の条件 | 見る SU の向き | 消え方 |
+|---|---|---|---|---|
+| SeagrassBlock (VegetationBlock の子) | seagrass | 真下の上面が FULL で頑丈、かつ真下がタグ cannot_support_seagrass (magma_block) でない。置く時は、さらに置く先が満ちた水 (水のタグで量 8) であること | 全方向 | その場 |
+| FrogspawnBlock | frogspawn | 真下の流体が流体のタグ supports_frogspawn (water) か、真下のブロックがブロックのタグ supports_frogspawn (26.3 では空)。かつ、自分のマスの流体が空 | 全方向 | その場。予約 tick (孵る時) でも存続を見て、だめなら壊す |
+
 **予約してから消えるもの** (B のコーラスプラント・竹・伸びる植物を除く)
 
 | クラス | ブロック | 存続の条件 | 見る SU の向き | 消え方 |
@@ -1369,7 +1377,7 @@ VegetationBlock#updateShape は、向きによらず SU のたびに存続を見
 | 足場・鍾乳石・硫黄のとげ・泡柱・海草 | 16 |
 | ピストンヘッド | 13 §4.12 |
 | 火 (FireBlock) | 11 付録 F.14 |
-| カエルの卵 | 02 §4.9 表 C |
+| カエルの卵 | 存続は C.1 の「水に関わるもの」。孵る予約は 02 §4.9 表 C |
 
 ### 付録 D. 版差
 
@@ -1511,6 +1519,7 @@ pub enum SupportTiming { Immediate, Scheduled1gt }
 - 26.3 GrowingPlantBlock#canSurvive・#tick・#canAttachTo、GrowingPlantHeadBlock#updateShape、GrowingPlantBodyBlock#updateShape、KelpBlock・KelpPlantBlock・TwistingVinesBlock・TwistingVinesPlantBlock・WeepingVinesBlock・WeepingVinesPlantBlock・CaveVinesBlock・CaveVinesPlantBlock
 - 26.3 BambooStalkBlock#updateShape・#canSurvive・#tick、BambooSaplingBlock#updateShape・#canSurvive
 - 26.3 VegetationBlock#updateShape・#canSurvive・#mayPlaceOn と、FlowerBlock・TallGrassBlock・BushBlock・FireflyBushBlock・FlowerBedBlock・SaplingBlock・SweetBerryBushBlock・EyeblossomBlock・WitherRoseBlock・NetherSproutsBlock・NetherRootsBlock・NetherFungusBlock・DryVegetationBlock・ShortDryGrassBlock・TallDryGrassBlock・AzaleaBlock・CropBlock#canSurvive・#hasSufficientLight・StemBlock・NetherWartBlock・MushroomBlock#canSurvive・#mayPlaceOn・LilyPadBlock#mayPlaceOn・CactusFlowerBlock#mayPlaceOn・LeafLitterBlock#canSurvive・SeaPickleBlock#mayPlaceOn・MangrovePropaguleBlock#canSurvive・#mayPlaceOn・#updateShape
+- 26.3 SeagrassBlock#mayPlaceOn・#getStateForPlacement・#updateShape、FrogspawnBlock#canSurvive・#updateShape・#tick (C.1 の「水に関わるもの」)
 - 26.3 DoublePlantBlock#updateShape・#canSurvive、TallFlowerBlock、SmallDripleafBlock#mayPlaceOn・#canSurvive、TallSeagrassBlock#mayPlaceOn・#canSurvive、PitcherCropBlock#updateShape・#canSurvive・#isDouble
 - 26.3 CarpetBlock#updateShape・#canSurvive、WoolCarpetBlock、SoulFireBlock#updateShape・#canSurvive、SnowLayerBlock#canSurvive・#getCollisionShape
 - 26.3 AbstractBannerBlock、BannerBlock・WallBannerBlock・StandingSignBlock・WallSignBlock・CeilingHangingSignBlock の canSurvive と updateShape、SignBlock#updateShape、WallHangingSignBlock#canPlace・#canAttachTo・#updateShape、FlowerPotBlock#updateShape
