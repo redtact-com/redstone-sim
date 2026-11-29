@@ -222,7 +222,7 @@ PL と TK の欄は、2026-11-28 に数え直して直した (§4.3)。
 | CopperBulbBlock | AN NC PL | 11 §4.8 | 記述済 |  |
 | CopperChestBlock | SU PL | 14 §4.12 | 記述済 |  |
 | CopperGolemStatueBlock | AN SU PL RM USE PATH | 14 §4.10 | 記述済 |  |
-| CoralBlock | SU T PL | 02 §4.9 表 C | 記述済 | 枯れると別ブロック |
+| CoralBlock | SU T PL | 02 §4.9 表 C・04 §4.15 (置く状態を決める時の乱数と予約) | 記述済 | 枯れると別ブロック |
 | CoralFanBlock | SU T PL | 02 §4.9 表 C・05 付録 C.1 (F3)・F4 | 記述済 |  |
 | CoralPlantBlock | SU T PL | 02 §4.9 表 C・05 付録 C.1 (F3)・F4 | 記述済 |  |
 | CoralWallFanBlock | SU T PL | 02 §4.9 表 C・05 付録 C.1 (F3: 取り付け先の面)・F4 | 記述済 |  |
@@ -234,7 +234,7 @@ PL と TK の欄は、2026-11-28 に数え直して直した (§4.3)。
 | DaylightDetectorBlock | SIG TK USE | 09 §4.9・01 §4.4 | 記述済 |  |
 | DecoratedPotBlock | AN SU PL RM USE PRJ PATH | 14 §4.10・03 | 記述済 |  |
 | DetectorRailBlock | SIG AN T PL ENT | 15 §4.10・17 §4.7 | 記述済 |  |
-| DiodeBlock | SIG NC T PL RM SV | 07 | 記述済 |  |
+| DiodeBlock | SIG NC T PL RM SV | 07 (面の支えは 07 §3.4) | 記述済 |  |
 | DispenserBlock | AN NC T PL RM USE | 12 | 記述済 |  |
 | DoorBlock | NC SU PL RM SV USE EXP PATH | 11 §4.3 | 記述済 |  |
 | DoublePlantBlock | SU PL RM SV | 05 付録 C.1・C.2 (F3: 片割れが消えると残りも消える) | 記述済 | 11 §4.3 はドアの下半分を消す所だけ引く |
@@ -256,13 +256,13 @@ PL と TK の欄は、2026-11-28 に数え直して直した (§4.3)。
 | FireBlock | SU T PL SV | 11 付録 F.14 (延焼と TNT の着火) | 記述済 | 予約 30〜39 は 02 §4.9 表 B |
 | FlowerBedBlock | PL RP | 05 付録 C.1 (F3)・11 付録 F.12 (F2: 骨粉) | 記述済 |  |
 | FlowerPotBlock | SU RT USE PATH | 11 付録 F.11 (F2: 鉢のアイブロッサムがランダム tick で開閉する)・05 付録 C.3 | 記述済 | canSurvive を上書きしないので、下が消えても残る |
-| FrogspawnBlock | SU T PL SV ENT | 02 §4.9 表 C | 記述済 |  |
+| FrogspawnBlock | SU T PL SV ENT | 02 §4.9 表 C・05 付録 C.1 (F3) | 記述済 |  |
 | FrostedIceBlock | NC T PL | 02 §4.9 表 B・16 | 記述済 |  |
 | GlazedTerracottaBlock | PL | 05 §4.6.3・13 §4.6 (PUSH) | 記述済 | クラスは向きを決めるだけ |
 | GrindstoneBlock | SV USE PATH | 05 付録 C.3 (支えを失っても消えない) | 記述済 | 初めの照合の「F3 (取り付け面を失うと消える)」は誤り。canSurvive が常に真 (05 付録 G の G-1)。押し反応は IMMOVEABLE |
-| GrowingPlantBlock | T PL SV | 11 付録 F.5 (F2: 先端の成長)・05 付録 B.16 (F1)・02 §4.9 表 C | 記述済 | 昆布・つた類の親 |
+| GrowingPlantBlock | T PL SV | 11 付録 F.5 (F2: 先端の成長)・05 付録 B.16 (F1)・02 §4.9 表 C・04 §4.15 | 記述済 | 昆布・つた類の親 |
 | GrowingPlantBodyBlock | SU RP | 05 付録 B.16 (F1: 先端と胴の入れ替え)・11 付録 F.12 (F2: 骨粉)・02 §4.9 表 C | 記述済 |  |
-| GrowingPlantHeadBlock | SU RT PL | 05 付録 B.16 (F1)・11 付録 F.5 (F2)・02 §4.9 表 C | 記述済 | 昆布の自動収穫の入力 |
+| GrowingPlantHeadBlock | SU RT PL | 05 付録 B.16 (F1)・11 付録 F.5 (F2)・02 §4.9 表 C・04 §4.15 (置く状態を決める時の乱数) | 記述済 | 昆布の自動収穫の入力 |
 | HangingMossBlock | SU T SV | 02 §4.9 表 C・05 付録 C.2 (F3: 1 gt の予約で壊れる)・11 付録 F.12 (F2: 骨粉) | 記述済 |  |
 | HangingRootsBlock | SU PL SV | 05 付録 C.1 (F3)・F4 | 記述済 |  |
 | HayBlock | ENT | 対象外: 落下の衝撃を減らすだけ | 対象外 | 焚き火の SIGNAL_FIRE の元としての扱いは CampfireBlock の行 |
@@ -301,7 +301,7 @@ PL と TK の欄は、2026-11-28 に数え直して直した (§4.3)。
 | NoteBlock | NC SU EV PL USE | 11 §4.2・03 §4.6 | 記述済 |  |
 | NyliumBlock | RT | 11 付録 F.10・F.12 (F2: 覆われるとネザーラックへ戻る・骨粉) | 記述済 |  |
 | ObserverBlock | SIG SU T PL RM | 08 §4.2 | 記述済 |  |
-| PathBlock | SU T PL SV PATH | 02 §4.9 表 C・05・10 | 記述済 |  |
+| PathBlock | SU T PL SV PATH | 02 §4.9 表 C・05・10・04 §4.15 | 記述済 |  |
 | PitcherCropBlock | SU RT PL SV RP ENT | 11 付録 F.1 (F2)・05 付録 C.1 (F3) | 記述済 |  |
 | PointedDripstoneBlock | RT ENT | 16 §4.18・§4.17 | 記述済 | 先端の成長 (ランダム tick) は 11 付録 F.13 |
 | PotentSulfurBlock | SU TK EV PL | 11 §4.10・03 | 記述済 |  |
@@ -323,7 +323,7 @@ PL と TK の欄は、2026-11-28 に数え直して直した (§4.3)。
 | SculkSensorBlock | SIG AN SU T TK PL RM ENT DROP PATH | 10 | 記述済 |  |
 | SculkShriekerBlock | SU T TK PL ENT DROP | 対象外: 信号を出さない (10 §1.2)。叫びの予約 90 gt は 02 §4.9 表 A | 対象外 |  |
 | SeaPickleBlock | SU PL SV RP PATH | 05 付録 C.1 (F3)・11 付録 F.12 (F2: 骨粉)・F4 | 記述済 |  |
-| SeagrassBlock | SU PL | 16 §4.11・12 | 記述済 | 骨粉で背の高い海草になるのは 11 付録 F.12 |
+| SeagrassBlock | SU PL | 16 §4.11・12・05 付録 C.1 (F3) | 記述済 | 骨粉で背の高い海草になるのは 11 付録 F.12 |
 | SegmentableBlock | PL RP | 対象外: 花びら・落ち葉の枚数の数え方だけ | 対象外 |  |
 | ShelfBlock | AN NC SU PL RM USE PATH | 11 §4.12・14 §4.10 | 記述済 |  |
 | ShelfMushroomBlock | SU PL SV PATH | 05 付録 C.1 (F3)・11 付録 F.12 (F2: 骨粉) | 記述済 | 26.3 で新設 (19) |
@@ -472,7 +472,8 @@ stone・granite・polished_granite・diorite・polished_diorite・andesite・pol
 
 **表 2: プロパティを持たず、canSurvive か getStateForPlacement を上書きする 86 個**
 
-「—」は上書きしない (既定のまま) の意味である。支えの条件は 05 付録 C.1 にある。
+「—」は上書きしない (既定のまま) の意味である。支えの条件は、05 付録 C (C.1 と、C.4 が指す先) と付録 B.16 にある。
+C.1 に無い 7 個の場所: kelp_plant・twisting_vines_plant・weeping_vines_plant は 05 付録 B.16、dirt_path は 05 §4.7.2、torch・soul_torch・copper_torch は 05 §4.7.4 と 08。frogspawn と seagrass は、2026-11-29 に C.1 の「水に関わるもの」へ行を足した。
 
 | クラス (親の列) | canSurvive を宣言するクラス | getStateForPlacement を宣言するクラス | 数 | ブロックの名前 |
 |---|---|---|---|---|
@@ -777,10 +778,10 @@ stone・granite・polished_granite・diorite・polished_diorite・andesite・pol
 | server/commands/TickCommand | 01 §4.8 | 記述済 |  |
 | commands/arguments/blocks/BlockInput | 04 §4.11・08 | 記述済 |  |
 | world/level/levelgen/structure/templatesystem/StructureTemplate | 08 §4.2 | 記述済 | ストラクチャの配置での形の決め直し |
-| world/item/BlockItem | 07・08・11・12 | 記述済 |  |
+| world/item/BlockItem | 04 §4.13・07・08・11・12 | 記述済 |  |
 | world/item/BucketItem | 16 §4.19・12 §4.7 | 記述済 |  |
 | world/item/BoneMealItem | 12 §4.9 | 記述済 | 成長の結果 (performBonemeal) は 11 付録 F.0・F.12 |
-| world/item/DoubleHighBlockItem | 11 §4.3 | 記述済 |  |
+| world/item/DoubleHighBlockItem | 11 §4.3・04 §4.13 | 記述済 |  |
 | world/item/EnderEyeItem | 14 §4.10 | 記述済 |  |
 
 ### その他
@@ -834,7 +835,7 @@ stone・granite・polished_granite・diorite・polished_diorite・andesite・pol
 | world/level/block/ColoredFallingBlock | 16 | 記述済 |  |
 | world/level/block/SandBlock | 16 | 記述済 |  |
 | world/level/block/SulfurSpikeBlock | 16・11 付録 F.13 (成長) | 記述済 |  |
-| world/level/block/KelpBlock | 16 §4.11 (水)・11 付録 F.5 (F2: 成長)・05 付録 B.16 (F1) | 記述済 | 昆布の自動収穫の入力 |
+| world/level/block/KelpBlock | 16 §4.11 (水)・11 付録 F.5 (F2: 成長)・05 付録 B.16 (F1)・04 §4.15 | 記述済 | 昆布の自動収穫の入力 |
 | world/level/block/KelpPlantBlock | 16 §4.11・05 付録 B.16 (F1: 先端と胴) | 記述済 |  |
 
 ### 酸化・色の登録
