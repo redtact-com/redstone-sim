@@ -917,7 +917,7 @@ NC 以外の経路でも引く。ドア・トラップドア・フェンスゲ�
 2. 伸びる先の 1 マスが伸びられる先なら、そこに「自分の age+1」の先端を flag 3 で置く。洞窟のつたは、このとき nextFloat < 0.11 で berries を真にする (CaveVinesBlock#getGrowIntoState)。
 3. 元の先端は、新しい先端からの PP で胴に変わる (GrowingPlantHeadBlock#updateShape。洞窟のつたは berries を引き継ぐ)。
 
-**先端を失ったとき (GrowingPlantBodyBlock#updateShape)**: 伸びる向きの隣が胴でも先端でもなくなった胴は、PP で**新しい先端**になる。その age は主乱数の nextInt(25) (0〜24) で決まる (updateShape に渡る乱数は主乱数。NeighborUpdater#executeShapeUpdate)。だから昆布の収穫機では、刈るたびに残りの伸び代が 25 − age 段に引き直される。手で置いた先端も、伸びる向きの隣に同じ植物が無ければ age を nextInt(25) で決める (GrowingPlantBlock#getStateForPlacement)。
+**先端を失ったとき (GrowingPlantBodyBlock#updateShape)**: 伸びる向きの隣が胴でも先端でもなくなった胴は、PP で**新しい先端**になる。その age は主乱数の nextInt(25) (0〜24) で決まる (updateShape に渡る乱数は主乱数。NeighborUpdater#executeShapeUpdate)。だから昆布の収穫機では、刈るたびに残りの伸び代が 25 − age 段に引き直される。手で置いた先端も、伸びる向きの隣に同じ植物が無ければ age を nextInt(25) で決める (GrowingPlantBlock#getStateForPlacement)。これも主乱数で、引くのは置く状態を決める時である。その後で設置が断られても、引いた 1 回は戻らない (→ 04 §4.15)。
 
 **骨粉 (GrowingPlantHeadBlock#performBonemeal)**: 伸びる先が伸びられる先で世界の内なら有効。成功判定は常に真。伸びる段数 n を決め、伸びる先へ順に「age を 1 ずつ増やした先端」を flag 3 で置く (age は 25 で止まる。塞がれば途中で止まる)。
 

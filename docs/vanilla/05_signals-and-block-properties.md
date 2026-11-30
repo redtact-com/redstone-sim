@@ -260,6 +260,13 @@ blocks.json の注意:
    moving_piston は当たり判定が空の答えになるが、上書きで常に非導体なので表の値はそのまま使える (§4.4.2)。
    ダストの信号源の列は shouldSignal が真のときの値 (真) である (§2.1)。
 5. 書き出した値 (自前のデータ) だけを使い、jar とデコンパイル結果は持ち出さない (docs/ip-policy.md)。
+6. **クラスと上書きの列** (2026-11-29 に足した)。同じプログラムで、ブロックごとに次も書き出せる。26.x は難読化されていないので、名前がそのまま読める。
+   - ブロックのクラスの名前と、親をたどった列 (Block まで)。
+   - プロパティの数と状態の数。
+   - canSurvive を宣言する、いちばん近いクラス。BlockBehaviour なら「上書きしない」である。
+   - 設置の文脈を受ける getStateForPlacement を宣言する、いちばん近いクラス。Block なら「上書きしない」である。
+   - 面の支えの 18 個 (状態ごと)。
+   この列から作った名前の一覧が 00 §4.4 にある。
 
 ---
 
@@ -312,6 +319,7 @@ getControlInputSignal の手順 (q はダイオードの左右の隣、d はダ�
 
 [26.3 読解: 各クラスの getSignal・ownSignal・getDirectSignal・isSignalSource・shouldRedstoneWireConnectTo]
 26.3 で isSignalSource が真のブロックは 57 種 (状態ダンプ)。「取り付け先」は素子が付いている支えのブロックを指す。
+**isSignalSource の答えが、同じブロックの状態の間で割れるブロックは、26.3 に 1 つも無い**。57 種は全状態で真、残りの 1,229 種は全状態で偽である (2026-11-29 に、登録を回して全 35,723 状態を問うた。§3.7 B)。上書きする 17 クラスは、どれも渡された状態を読まない。16 クラスは常に真を返す。ダストだけは shouldSignal を返し、評価中だけ偽になる (§2.1)。これもブロックに 1 つの値なので、状態の間では割れない。だから、信号源かどうかはブロックの単位で持ってよい。状態で変わるのは、信号の強さ (getSignal・getDirectSignal) のほうである。
 
 | クラス (26.3) | ブロック | 弱い信号 (getSignal) | 強い信号 (getDirectSignal) | ダストの接続 |
 |---|---|---|---|---|
@@ -614,8 +622,8 @@ reinforced_deepslate, lodestone, nether_portal, end_portal, end_gateway, barrier
    空の形の面は空で、立方体の面は全面である。
 3. SupportType ごとに面の形を見る。
    - FULL: 面の形が全面 (16×16 ピクセル) に等しい。
-   - CENTER: 面の形が、中央の 2×2 ピクセル (7〜9) を全部含む。
-   - RIGID: 面の形が、外周の 2 ピクセル幅の枠 (全面から中央の 12×12 を抜いた形) を全部含む。
+   - CENTER: 面の形が、中央の 2×2 ピクセル (7〜9) を全部含む。これは上面と下面の言い方である。基準の形は「横の中央 7〜9・高さ 0〜10 の柱」なので、横の 4 面では「面の横の中央 7〜9 が、y 0〜10 まで覆われること」になる。
+   - RIGID: 面の形が、外周の 2 ピクセル幅の枠 (全面から中央の 12×12 を抜いた形) を全部含む。これも上面と下面の言い方である。基準の形は「立方体から、横の中央 12×12・高さ全部の柱を抜いた形」なので、横の 4 面では「全面であること」になり、FULL と同じである。26.3 で横の面の CENTER・RIGID を問う所は無い (値は 07 §3.4 のように、状態表の列として持つだけ)。
 4. SupportType を渡さない問い合わせは FULL である。
 
 - 値は 1 状態につき 6 方向 × 3 種 = **18 個**である。動的形状でないブロックは、状態のキャッシュを作る時に「空のブロック取得器・原点」で 18 個を計算して持つ。
@@ -659,7 +667,7 @@ reinforced_deepslate, lodestone, nether_portal, end_portal, end_gateway, barrier
 | ChorusFlowerBlock | 支え専用の形 |
 | CeilingHangingSignBlock・WallHangingSignBlock | 輪郭の形 (当たり判定とは別) |
 
-- 5 種の外の値は、状態ダンプ (§3.7 B) で取る。今のダンプの列は「上面と下面の FULL」だけなので、状態表の列にする時は 6 方向 × 3 種の 18 個に広げる。
+- 5 種の外の値は、状態ダンプ (§3.7 B) で取る。初めのダンプの列は「上面と下面の FULL」だけだった。2026-11-29 に 6 方向 × 3 種の 18 個に広げて、全状態を取り直した。**repeater (64 状態) と comparator (16 状態) は、下面の 3 個だけが真で、上面と横の 4 面の 15 個は偽**である (状態に依らない。表と求め方は 07 §3.4)。ボタン 15 種 (各 24 状態) は noCollision で支えの形が空なので、18 個とも偽である。
 - 床置きの CENTER には、支えとは別の門番が 1 つある。Block#canSupportCenter は、下向きの面を問われた相手がタグ unstable_bottom_center
   (木のフェンスゲート 13 種) なら、支えを見ずに偽を返す (付録 C.1 のランタンの行)。RIGID の入口 (Block#canSupportRigidBlock) は真下の上面だけを問う。
 
@@ -1231,6 +1239,7 @@ SU を受けたとき:
 ### 付録 C. F3: 支えを失うと消える族
 
 §4.7.4 はレッドストーン部品の支えだけを書いた。ここで残りのブロックを全部書く。
+この付録はクラスごとの表である。プロパティを持たないブロックのうち、canSurvive か getStateForPlacement を上書きする物を**名前で**引く一覧は、00 §4.4 にある。
 
 #### C.1 存続の条件の表
 
@@ -1306,6 +1315,13 @@ VegetationBlock#updateShape は、向きによらず SU のたびに存続を見
 | HangingRootsBlock | hanging_roots | 真上の下面が FULL で頑丈 | 上だけ | その場 |
 | HangingMossBlock | pale_hanging_moss | 真上の下面が満ちる (支えの形か当たり判定) か、真上が pale_hanging_moss | 全方向 | 1 gt |
 
+**水に関わるもの** (2026-11-29 に足した) [26.3 読解: SeagrassBlock#mayPlaceOn・#getStateForPlacement・#updateShape, FrogspawnBlock#canSurvive・#updateShape・#tick, data のタグ supports_frogspawn・cannot_support_seagrass]
+
+| クラス | ブロック | 存続の条件 | 見る SU の向き | 消え方 |
+|---|---|---|---|---|
+| SeagrassBlock (VegetationBlock の子) | seagrass | 真下の上面が FULL で頑丈、かつ真下がタグ cannot_support_seagrass (magma_block) でない。置く時は、さらに置く先が満ちた水 (水のタグで量 8) であること | 全方向 | その場 |
+| FrogspawnBlock | frogspawn | 真下の流体が流体のタグ supports_frogspawn (水源だけ。26.3 では water) か、真下のブロックがブロックのタグ supports_frogspawn (26.3 では空)。かつ、自分のマスの流体が空 | 全方向 | その場。予約 tick (孵る時) でも存続を見て、だめなら壊す |
+
 **予約してから消えるもの** (B のコーラスプラント・竹・伸びる植物を除く)
 
 | クラス | ブロック | 存続の条件 | 見る SU の向き | 消え方 |
@@ -1358,10 +1374,11 @@ VegetationBlock#updateShape は、向きによらず SU のたびに存続を見
 | ダスト・リピーター・コンパレーター・トーチ・レバー・ボタン・感圧板・トリップワイヤーフック・レール・ドア | §4.7.4、06・07・08・09・11・15 |
 | ケーキ・ろうそく付きケーキ (下からの SU で、真下が legacy solid)、耕地・土の道、サボテンの横 | §4.7.2 |
 | ベル・大きなドリップリーフと茎 | 11 §4.6・§4.9 |
-| 足場・鍾乳石・硫黄のとげ・泡柱・海草 | 16 |
+| 足場・鍾乳石・硫黄のとげ・泡柱 | 16 |
+| 海草 | C.1 の「水に関わるもの」 |
 | ピストンヘッド | 13 §4.12 |
 | 火 (FireBlock) | 11 付録 F.14 |
-| カエルの卵 | 02 §4.9 表 C |
+| カエルの卵 | 存続は C.1 の「水に関わるもの」。孵る予約は 02 §4.9 表 C |
 
 ### 付録 D. 版差
 
@@ -1503,6 +1520,7 @@ pub enum SupportTiming { Immediate, Scheduled1gt }
 - 26.3 GrowingPlantBlock#canSurvive・#tick・#canAttachTo、GrowingPlantHeadBlock#updateShape、GrowingPlantBodyBlock#updateShape、KelpBlock・KelpPlantBlock・TwistingVinesBlock・TwistingVinesPlantBlock・WeepingVinesBlock・WeepingVinesPlantBlock・CaveVinesBlock・CaveVinesPlantBlock
 - 26.3 BambooStalkBlock#updateShape・#canSurvive・#tick、BambooSaplingBlock#updateShape・#canSurvive
 - 26.3 VegetationBlock#updateShape・#canSurvive・#mayPlaceOn と、FlowerBlock・TallGrassBlock・BushBlock・FireflyBushBlock・FlowerBedBlock・SaplingBlock・SweetBerryBushBlock・EyeblossomBlock・WitherRoseBlock・NetherSproutsBlock・NetherRootsBlock・NetherFungusBlock・DryVegetationBlock・ShortDryGrassBlock・TallDryGrassBlock・AzaleaBlock・CropBlock#canSurvive・#hasSufficientLight・StemBlock・NetherWartBlock・MushroomBlock#canSurvive・#mayPlaceOn・LilyPadBlock#mayPlaceOn・CactusFlowerBlock#mayPlaceOn・LeafLitterBlock#canSurvive・SeaPickleBlock#mayPlaceOn・MangrovePropaguleBlock#canSurvive・#mayPlaceOn・#updateShape
+- 26.3 SeagrassBlock#mayPlaceOn・#getStateForPlacement・#updateShape、FrogspawnBlock#canSurvive・#updateShape・#tick (C.1 の「水に関わるもの」)
 - 26.3 DoublePlantBlock#updateShape・#canSurvive、TallFlowerBlock、SmallDripleafBlock#mayPlaceOn・#canSurvive、TallSeagrassBlock#mayPlaceOn・#canSurvive、PitcherCropBlock#updateShape・#canSurvive・#isDouble
 - 26.3 CarpetBlock#updateShape・#canSurvive、WoolCarpetBlock、SoulFireBlock#updateShape・#canSurvive、SnowLayerBlock#canSurvive・#getCollisionShape
 - 26.3 AbstractBannerBlock、BannerBlock・WallBannerBlock・StandingSignBlock・WallSignBlock・CeilingHangingSignBlock の canSurvive と updateShape、SignBlock#updateShape、WallHangingSignBlock#canPlace・#canAttachTo・#updateShape、FlowerPotBlock#updateShape
