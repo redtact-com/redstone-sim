@@ -667,7 +667,7 @@ reinforced_deepslate, lodestone, nether_portal, end_portal, end_gateway, barrier
 | ChorusFlowerBlock | 支え専用の形 |
 | CeilingHangingSignBlock・WallHangingSignBlock | 輪郭の形 (当たり判定とは別) |
 
-- 5 種の外の値は、状態ダンプ (§3.7 B) で取る。初めのダンプの列は「上面と下面の FULL」だけだった。2026-11-29 に 6 方向 × 3 種の 18 個に広げて、全状態を取り直した。**repeater (64 状態) と comparator (16 状態) は、下面の 3 個だけが真で、上面と横の 4 面の 15 個は偽**である (状態に依らない。表と求め方は 07 §3.4)。ボタン 15 種 (各 24 状態) は noCollision で支えの形が空なので、18 個とも偽である。
+- 5 種の外の値は、状態ダンプ (§3.7 B) で取る。初めのダンプの列は「上面と下面の FULL」だけだった。2026-11-29 に 6 方向 × 3 種の 18 個に広げて、全状態を取り直した。**repeater (64 状態) と comparator (16 状態) は、下面の 3 個だけが真で、上面と横の 4 面の 15 個は偽**である (状態に依らない。表と求め方は 07 §3.4)。ボタン 15 種 (各 24 状態) は noCollision で支えの形が空なので、18 個とも偽である (stone_button・oak_button の表と数え方は 09 §3.6 の「面の支え」)。
 - 床置きの CENTER には、支えとは別の門番が 1 つある。Block#canSupportCenter は、下向きの面を問われた相手がタグ unstable_bottom_center
   (木のフェンスゲート 13 種) なら、支えを見ずに偽を返す (付録 C.1 のランタンの行)。RIGID の入口 (Block#canSupportRigidBlock) は真下の上面だけを問う。
 

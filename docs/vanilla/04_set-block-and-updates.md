@@ -440,6 +440,32 @@ NC の受け手は、空気でも水でも必ず呼ばれる。既定の neighbo
 
 NC が運ぶ情報は「送り元のブロック (種類だけ)」「Orientation」「ピストンで動いたか」である。**送り元の座標は運ばない** [版差 1.21.1 は座標を運ぶ]。
 
+**「ピストンで動いたか」を真で運ぶ NC** [26.3 読解: 5 引数の neighborChanged の呼び出し元の検索, BaseRailBlock#onPlace・#updateState (設置用)・#neighborChanged, DetectorRailBlock#onPlace, PistonMovingBlockEntity#tick・#finalTick, Level#removeBlock, CollectingNeighborUpdater の 3 種の更新]
+
+- 「動いた」を運べるのは、5 引数の neighborChanged (FullNeighborUpdate) だけである。MultiNeighborUpdate と SimpleNeighborUpdate は、受け手をいつも偽で呼ぶ。
+- 26.3 で 5 引数版を呼ぶ所は **6 か所**である (ServerLevel と更新器の中継を除き、呼ぶ行を数えた)。
+
+| # | 呼ぶ所 | 受け手 | 「動いた」に渡す値 |
+|---|---|---|---|
+| 1・2 | Level#updateNeighbourForOutputSignal (隣・導体越しの 2 行) | コンパレーター | 偽 (固定) |
+| 3 | DetectorRailBlock#updatePowerToConnected | つながったレール | 偽 (固定) |
+| 4 | CactusBlock#randomTick | 上に伸びた分 | 偽 (固定) |
+| 5 | ExperimentalRedstoneWireEvaluator (実験が有効なときだけ) | ダストの周り | 偽 (固定) |
+| 6 | **BaseRailBlock の設置用の updateState** | 自分自身 (置かれた直線レール) | **設置フックに渡った値のまま** |
+
+- つまり**真を運びうるのは 6 の 1 か所だけ**である。§5.6 の使い手のうち、DetectorRailBlock と CactusBlock は真を運ばない。
+- 6 が真になる条件は、次の 3 つが全部そろう時である。
+  1. 置かれたブロックが直線レール (powered_rail・activator_rail・detector_rail) である。通常レール (rail) は、設置フックで自分へ NC を出さない (15 §4.2 の手順 2)。
+  2. 古い状態が、同じブロックでない (同じなら設置フックが何もしない)。
+  3. 書き込みのフラグに 64 がある (設置フックの「動いた」は、フラグ 64 の有無である。§4.2 の手順 9)。
+- 26.3 で、フラグ 64 つきでレールを書くのは **PistonMovingBlockEntity#tick の着地 (フラグ 67) だけ**である。だから真の NC が出るのは、**ピストンに運ばれた直線レールが、動き終わって着地した時**に限られる (15 §4.12 の着地の手順 3)。
+  - フラグ 64 を持つほかの書き込みは、レールを書かない: 伸びたピストンの土台 (67)・moving_piston (324)・移動元の空気 (82)・Level#removeBlock の「動いた=真」(67。空気か水を書く)。
+  - 着地で整えた状態が空気になる時の書き込み (フラグ 340) も 64 を持つが、レールの updateShape は空気を返さないので、レールでは通らない。
+  - 引き戻しの途中で確定する経路 (PistonMovingBlockEntity#finalTick) はフラグ 3 で書くので、偽である。プレイヤーの設置 (11)・/setblock (258) も偽である。
+- 受け手の側で「動いた」を読むのも **BaseRailBlock#neighborChanged だけ**である (neighborChanged を上書きする 26.3 の全クラスの本体を調べた。ほかは読まないか、親へそのまま渡すだけ)。
+  読む所は 1 つで、支えが無くて自分を消す時に、Level#removeBlock へそのまま渡す。真ならフラグ 67 で消えるので、撤去フックは「動いた=真」で呼ばれ、レールの撤去フックは何もしない (15 §4.11・§4.12)。
+- まとめ: 「動いた=真」の NC は、**送り元も受け手も、着地した直線レール自身**の 1 件だけである。ピストンとレールの両方が入るまで、エンジンの記録の「動いた」はいつも偽でよい。真を出す試験は、15 §4.12 の着地 (支えのある時と無い時) で書ける。
+
 ### 4.6 SU を出す入口と ShapeUpdate
 
 SU の入口は BlockStateBase#updateNeighbourShapes である [26.3 読解: BlockBehaviour.BlockStateBase]。
@@ -531,9 +557,30 @@ PistonBaseBlock は押した後にこれを手で呼ぶ (フラグ 2・残り回
 - 導体越しは 1 マスだけ。2 マス越しは届かない。
 - コンパレーターの向きは見ない。横向きや背中向きのコンパレーターにも届く (読むかどうかは受け手が決める。→ 07)。
 - FullNeighborUpdate なので、**積んだ時点**の状態で neighborChanged が呼ばれる。実行までにそのコンパレーターが壊されていても呼ばれる (§5.6)。
-- 運ぶ Orientation は「無し」、ピストンで動いたかは偽。
+- 運ぶ Orientation は「無し」、ピストンで動いたかは偽。送り元のブロックは下の「CU の送り元」。
 - CU は NC と同じスタックを通る。入れ子なら積まれるだけである。
 - 上下のホッパーなどへ CU は届かない。
+
+**CU の送り元** [26.3 読解: Level#updateNeighbourForOutputSignal の 12 か所の呼び出し元, Level#setBlock, BlockEntity#setChanged (引数なし・3 引数), Containers#updateNeighboursAfterDestroy とその呼び出し元 14 クラス, ServerLevel#updateNeighboursOnBlockSet]
+
+CU は、呼び出し元が渡した「変わったブロック」を、そのまま FullNeighborUpdate の送り元にする。手順の中で読み直したり差し替えたりしない。渡る物は呼び出し元ごとに違う。
+
+| 呼び出し元 | 送り元に渡るブロック |
+|---|---|
+| Level#setBlock (フラグ 1) | **書いた新しい状態のブロック**。同じ書き込みの NC の送り元は古い状態のブロック (§5.4) なので、1 回の書き込みの中で NC と CU の送り元が違う。例: 空気に樽を置くと、NC の送り元は空気、CU の送り元は樽 |
+| BlockEntity#setChanged | **BE が覚えている状態のブロック** (その BE のブロック。樽なら barrel)。覚えている状態が空気なら、CU そのものを出さない。状態を受ける形 (かまど・醸造台などの ticker が呼ぶ) は、受けた状態のブロック |
+| Containers#updateNeighboursAfterDestroy | **撤去フックに渡った古い状態のブロック** (撤去されたコンテナ自身)。この時、その位置はもう新しいブロックである。呼ぶのは 14 クラスの撤去フック (樽・チェスト・ホッパー・ディスペンサー系・クラフター・かまど系・醸造台・シュルカーボックス・ジュークボックス・模様入りの本棚・飾り壺・棚・ミツバチの巣・クリーキングの心臓) |
+| ServerLevel#updateNeighboursOnBlockSet | 後始末の時点で、その位置から読み直した状態のブロック (新しいブロック。§4.11) |
+| DetectorRailBlock#checkPressed | detector_rail (自分) |
+| CommandBlock (自分の実行の後・鎖の実行の中) | そのコマンドブロック (鎖の中では、実行した鎖のコマンドブロック) |
+| CopperGolemStatueBlock の撤去フック | 撤去された像のブロック |
+| CreakingHeartBlockEntity#serverTick | creaking_heart (定数) |
+| EnderEyeItem#useOn | end_portal_frame (定数)。書き込みはフラグ 2 なので、Level#setBlock からは CU が出ない |
+| ItemFrame (アイテムと回転が変わった時の 2 か所) | **air** (定数)。額縁はエンティティなので、ブロックが無い |
+
+- 送り元は種類だけである (状態は運ばない)。Level#setBlock の CU は、読み直した状態が書いた状態と同一の時だけ出る (§4.1) ので、「書いた状態のブロック」と「世界の今のブロック」は同じである。
+- **受け手のコンパレーターは、送り元を読まない**。DiodeBlock#neighborChanged は、送り元・Orientation・「動いた」のどれも使わない (→ 07 §4.6)。だから送り元の違いは挙動に効かず、効くのは更新の記録 (trace) だけである。
+- 送り元を「新しい状態のブロック」に決め打ちしてよいのは、Level#setBlock と /setblock の後始末だけである。コンテナの撤去フックは古いブロック、額縁は空気になる。
 
 [実機 1.21.1: barrel-comparator-input] が「樽の中身の変化を隣のコンパレーターが読み、隣のオブザーバーは鳴らない」を裏づける (CU は SU を出さない)。
 [実機 1.21.1: comparator-through-conductor-replace] が導体 1 個越しの読みを裏づける。
@@ -678,6 +725,7 @@ SU は残り回数を 1 減らして実行する [26.3 読解: InstantNeighborUp
 **入口 (BlockItem#place に着くまで)**
 
 1. 押したブロックの「使う」が先である。順は 09 §2.2 のとおりで、押したブロックが行動を消費したら、設置は起きない。
+   「消費した」は、答えが Success (SUCCESS・SUCCESS_SERVER・CONSUME のどれか) の時である。世界を変えたかは問わない。押下中のボタンは何もしないが CONSUME を返すので、設置は起きない (→ 09 §4.2 の「使うの答え」)。
    例: ブロックを手に持ってレバーを押すと、レバーが倒れるだけで何も置かれない。しゃがんで何かを持っていれば、この段を飛ばす。
 2. 手が空でなく、アイテムがクールダウン中でなければ、ItemStack#useOn へ進む。
    建築の権限が無いプレイヤー (アドベンチャー) は、アイテムの「置ける相手」の指定に合わなければ、ここで PASS になり置かれない。
@@ -1063,9 +1111,9 @@ FullNeighborUpdate を使うのは次の所である [26.3 読解]。
 | 呼び出し元 | 内容 |
 |---|---|
 | Level#updateNeighbourForOutputSignal | CU。受け手はコンパレーター |
-| BaseRailBlock | レールの設置・形の更新で自分自身へ。「動いた」を運ぶ |
-| DetectorRailBlock | つながったレールへ |
-| CactusBlock | 上に伸びた分へ |
+| BaseRailBlock | 直線レールの設置フックから自分自身へ。「動いた」を設置フックの値のまま運ぶ (真になるのは着地だけ。§4.5) |
+| DetectorRailBlock | つながったレールへ。「動いた」は偽 |
+| CactusBlock | 上に伸びた分へ。「動いた」は偽 |
 | ExperimentalRedstoneWireEvaluator | 実験の評価器がダストの周りへ配る更新 (実験が有効なときだけ)。→ 06 |
 
 入れ子で CU が積まれ、実行までにコンパレーターが別の状態になっていた場合、古い状態で neighborChanged が走る。
@@ -1445,6 +1493,9 @@ Rust のエンジンの正解は 26.3 で撮るので、オラクルの側に足
 - 26.3 Level#destroyBlock
 - 26.3 Level#neighborShapeChanged
 - 26.3 Level#updateNeighbourForOutputSignal
+- 26.3 BlockEntity#setChanged (引数なし・3 引数)・Containers#updateNeighboursAfterDestroy とその呼び出し元 14 クラス・CommandBlock・CopperGolemStatueBlock#affectNeighborsAfterRemoval・CreakingHeartBlockEntity#serverTick・EnderEyeItem#useOn・ItemFrame — CU の送り元 (§4.8)
+- 26.3 BaseRailBlock#onPlace・#updateState (設置用)・#neighborChanged・DetectorRailBlock#onPlace・#updatePowerToConnected・CactusBlock#randomTick・ExperimentalRedstoneWireEvaluator・PistonMovingBlockEntity#tick・#finalTick・Level#removeBlock — 「動いた」を真で運ぶ NC (§4.5)
+- 26.3 InteractionResult・ServerPlayerGameMode#useItemOn — 「行動を消費した」の意味 (§4.13 の入口 1)
 - 26.3 Level#updatePOIOnBlockStateChange
 - 26.3 Level のコンストラクタ (CollectingNeighborUpdater の生成)
 - 26.3 LevelWriter#setBlock (3 引数)・LevelWriter#setBlockAndUpdate・LevelWriter#destroyBlock

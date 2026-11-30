@@ -359,6 +359,25 @@ S1・S2 のそれぞれを、「ダイオードだけ」でない指定の getCo
    1. アイテムを落とす (コンパレーターは BlockEntity を渡す)。
    2. Level#removeBlock を「ピストンでない」で呼ぶ。flag 3 の書き込みで、その位置の流体の既定ブロック (普通は空気) になる。この中で撤去処理 (§4.13) が走る。
    3. P の 6 近傍「下・上・北・南・西・東」(Direction の定義順) のそれぞれを中心に、Level#updateNeighborsAt を呼ぶ。つまり 6 × 6 件の近隣更新を積む。
+      **送り元は、壊れたダイオードのブロック自身**である (repeater なら repeater)。消した後の空気ではない。Orientation は「無し」で (2 引数の入口。実験が有効なら 04 §4.9 のとおり作る)、「動いた」は偽である。
+
+手順 3-3 の細部 (2026-12-01 に足した) [26.3 読解: DiodeBlock#neighborChanged, Level#removeBlock・#setBlock, LevelChunk#setBlockState]:
+
+- **手順 3-2 の結果を見ない**。Level#removeBlock が偽を返しても、6 × 6 件は同じように積まれる。アイテムも、removeBlock の前に落とし終えている。
+- 26.3 でこの removeBlock が偽になるのは、デバッグ用の世界 (書き込みを全部断る) だけである。ほかの偽の理由は、ここでは起きない。
+  - 範囲の外: 手順 1 でその位置にダイオードを読めているので、起きない。
+  - 同じ状態を書く: ダイオードは水を含めないので、書くのは空気で、ダイオードとは必ず違う。
+  - 撤去フックの連鎖が P を書き換える (04 §4.2 の手順 8): neighborChanged は更新器の実行の中で走るので、撤去フックの前方更新は積まれるだけで、removeBlock が戻るまで走らない。
+- 送り元を表にする。壊れる 1 回の間に出る NC は、どれも送り元がそのダイオードである。
+
+| 出す所 | 中心 | 送り元 |
+|---|---|---|
+| 撤去フックの前方更新 (§4.12。removeBlock の中) | F (単発 1 件 + F の 5 近傍) | 壊れたダイオード |
+| removeBlock の flag 1 の分 | P の 6 近傍 | 古い状態のブロック = 壊れたダイオード (04 §5.4) |
+| 手順 3-3 | P の 6 近傍のそれぞれの 6 近傍 (6 × 6 件。P 自身にも 6 件届く) | 壊れたダイオード |
+
+- ダイオードは信号源なので、3 つとも、通常レールの分岐の門番 (15 §4.7) を通す。
+- 形状更新で壊れる経路 (Block#updateOrDestroy → Level#destroyBlock) には、手順 3-3 が無い。出るのは上の表の 1・2 行目だけである。
 
 足場を失った時にどちらで壊れるかは、足場を消した書き込みで決まる (2026-11-29 に直した。前は「普通の経路は形状更新」と書いていた) [26.3 読解: Level#setBlock の通知の順, SetBlockCommand, PistonBaseBlock#moveBlocks]。
 - flag 1 を持つ書き込み (プレイヤーの破壊・Level#removeBlock・Level#destroyBlock) で消えた時は、NC が先に届き、手順 3 で壊れる。
@@ -468,6 +487,13 @@ shouldPrioritize は「**F がダイオードで、その FACING が『P から 
 | true | true | 何もしない |
 
 - 「OFF で入力なし」でも一度 ON にするのが、最短パルス幅 = 遅延の根拠である [実機 1.21.1: short-pulse-repeater] [実機 1.21.1: pulse-2gt-repeater-d2]。
+- **3 行目の予約は無条件である** (2026-12-01 に足した) [26.3 読解: DiodeBlock#tick, LevelAccessor#scheduleTick, ServerLevel#tickBlock]。
+  - want は ON を書く**前**に 1 回だけ読む。ON の書き込みの後に、入力も、書き込みの成否も、その位置の今の状態も読み直さない。
+  - だから、ON の書き込みの連鎖の中でそのダイオードが壊れても (空気や別の種類になっても)、LOCKED が変わっても、入力が戻っても、**OFF の予約は必ず積まれる**。
+  - 予約の種類は自分のブロック、遅延は **tick に渡された状態** (実行の直前に読んだ状態) の DELAY × 2 gt である。連鎖の中で DELAY が変わっていても、古い DELAY で積む。
+  - 予約を積む側は世界を見ない (02 §4.1)。先に同じ (位置, 種類) の予約があれば、先勝ちで捨てられるだけである (§5.3)。
+  - 壊れていた時は、配送の時の種類の照合 (ServerLevel#tickBlock。上の「前提」) で**空振り**して消える。その間に同じ種類のダイオードが同じ位置に置き直されていれば、その新しいダイオードの tick として走る (02 §4.6)。
+  - 1・2 行目 (予約しない行) も、書き込みの結果を見ない。
 - tick の中の予約は shouldPrioritize を見ない。常に -2 [実機 1.21.1: repeater-self-off-priority]。
 - 「ON で入力あり」は何もしない。ON の間に入力が一瞬切れて戻った場合がこれに当たり、**遅延より短い OFF パルスは消える**。
 - 書き込みは §2.4 の順で前方更新と形状更新を出す。
@@ -578,6 +604,7 @@ updateNeighborsInFront が呼ばれる契機の一覧:
 プレイヤーがアイテムで置く場合の順 (BlockItem の流れの全体は → 04_set-block-and-updates.md §4.13):
 
 1. 置く状態を決める。FACING はプレイヤーの水平の向きの逆。リピーターは、その場で isLocked を読んで LOCKED を決める。POWERED は false。足場が無い (canSurvive が偽) なら置けない [26.3 読解: BlockItem#canPlace]。
+   **DELAY はいつも既定の 1** である。置く状態は「既定の状態の FACING と LOCKED だけを差し替えた物」で、DELAY と POWERED には触れない。コンパレーターの MODE も既定の compare のままである。
 2. flag 11 (1 + 2 + 8) で書く [26.3 読解: BlockItem#placeBlock]。
    1. onPlace → 前方更新 (§4.12)。この時点でコンパレーターの BlockEntity はまだ無い。
    2. コンパレーターなら BlockEntity を作る (値 0)。
@@ -589,6 +616,14 @@ updateNeighborsInFront が呼ばれる契機の一覧:
 5. 1 gt 後の tick で、リピーターは ON になる (ロック中なら何もしない)。コンパレーターは refreshOutputState で出力を決める。
 
 - 手順 3・4 は「アイテムで置いたとき」(BlockItem#place が書き込みのあとに呼ぶ) だけ通る。/setblock・/fill・構造物の読み込み・ピストンは通らない。
+- **状態の成分を付けたアイテム** (block_state の成分。DELAY を 4 にした物など) で置く時 (2026-12-01 に足した) [26.3 読解: BlockItem#place・#updateBlockStateFromTag, BlockItemStateProperties#apply, DiodeBlock#setPlacedBy・#onPlace]。ふつうのアイテムは成分を持たないので、下は起きない。
+  1. 手順 1・2 は成分を見ない。まず DELAY 1 の状態が flag 11 で書かれ、前方更新と近隣更新が出る。
+  2. その後 (04 §4.13 の手順 9)、読み直した状態に成分の値を当てる。変われば、**flag 2 で書き直す**。flag 2 でも設置フックは呼ばれる (04 §4.2 の手順 9) ので、**前方更新がもう 1 回出て**、形状更新も出る。flag 1 が無いので、P の周りへの近隣更新は出ない。
+     成分は、そのブロックが持つプロパティなら何でも変えられる (DELAY・FACING・LOCKED・POWERED)。持たない名前と読めない値は飛ばす。足場と LOCKED の確かめ直しはしない。
+  3. setPlacedBy には、**成分を当てた後の状態**が渡る。shouldTurnOn は、その状態の FACING で入力を読む。
+  4. **1 gt の予約は変わらない**。遅延は固定の 1 gt・優先度 0 で、DELAY を読まない。DELAY 4 で置いても、入力があれば 1 gt 後に ON になる。
+  5. 成分で POWERED を真にして置くと、置いた時から出力する。1 gt 後の tick は「ON で入力あり」なので何もしない。入力が無ければ、setPlacedBy は予約せず、次の近隣更新まで点いたまま残る。
+- §8 の P-9 の「リピーター (delay 4) を置く」は、この成分つきのアイテムのことである。成分の無いアイテムでは、DELAY 4 のリピーターは置けない (置いてから 3 回使う)。
 - 手順 4 の予約も重複排除 (§4.9) の対象である。手順 2 の連鎖の中でこのダイオードが近隣更新を受けて先に予約を積んでいれば (遅延は delay × 2 gt)、1 gt の予約は捨てられる。普通の配置では手順 2 の間に自分へ近隣更新は返らないので、1 gt の予約が残る。
 - /setblock (strict でないとき) の経路は → 04_set-block-and-updates.md §4.11。ダイオードに効く事実だけ書く [26.3 読解: SetBlockCommand, BlockInput#place, ServerLevel#updateNeighboursOnBlockSet]。
   1. 置く状態を周りの形状に合わせる。リピーターは、ここで LOCKED が側面から決まる (コマンドで locked を明示すればそちらが勝つ)。真下が足場でなく空気になった場合は、元の状態に戻して置く (足場なしでも置ける)。
@@ -671,6 +706,13 @@ DiodeBlock の撤去処理は、「ピストンによる移動でなければ」
 | repeater | FACING の軸の 2 方向 | — | 変えない |
 | comparator | 下以外 | — | 変えない |
 
+- **下の行が見るのは、形状更新が運んだ状態である** (2026-12-01 に足した) [26.3 読解: RepeaterBlock#updateShape, ComparatorBlock#updateShape, DiodeBlock#canSurviveOn・#canSurvive]。
+  - 形状更新は「相手の座標」と「相手の状態」を運ぶ (04 §4.6)。下からの時、リピーターもコンパレーターも、その 2 つを DiodeBlock#canSurviveOn にそのまま渡す。世界の今の真下を読み直さない。
+  - ダストの下の腕 (06 §4.6) と同じで、レバー・ボタン (世界の今の支えを読み直す。09 §4.1) とは逆である。
+  - NC の側 (§4.6 の手順 2) は逆に、DiodeBlock#canSurvive が**世界の今の真下**を読む。同じ「足場があるか」でも、入口で読む物が違う。
+  - 2 つが食い違うのは、形状更新が積まれてから走るまでの間に、真下がまた書き換わった時だけである。運ばれた状態が足場でなければ、今の真下が足場に戻っていても壊れる。逆に、運ばれた状態が足場なら、今の真下が消えていても、この形状更新では壊れない (後から届く更新で壊れる)。
+  - 運ばれた状態が動的形状のブロック (シュルカーボックス) の時だけ、面の支えの計算がその座標の世界 (BE の開き具合) を読む (05 §4.7.5)。ほかのブロックは、状態だけで決まる。
+- 下からの形状更新で足場が残る時、リピーターは続けて LOCKED を直す (下は FACING の軸でないので、2 行目に当たる)。コンパレーターは何も変えない。
 - LOCKED の再計算は、上下からの形状更新でも走る。側面からだけではない。
 - LOCKED が変わると、書き込みの中で onPlace → 前方更新が出る (§4.12)。形状更新の flag は元の書き込みの flag から 1 と 32 を落としたものなので、自分の周りへの近隣更新は出ない。形状更新は続く (→ 04_set-block-and-updates.md)。
 - 側面のダイオードは、POWERED を flag 2 で書くときに形状更新を出す。それがこのリピーターに届いて LOCKED が変わる。**LOCKED の表示が変わるのは、側面のダイオードが反転した書き込みの中**である。
@@ -970,6 +1012,7 @@ vanilla と同じ単位で切ると、差分を追いやすい。
 
 - 目的: プレイヤーの設置だけが 1 gt の予約を積むこと。
 - 配置: 入力がすでに ON の位置へ、(a) 偽プレイヤーがリピーター (delay 4) を置く、(b) /setblock で置く。(a) はプレイヤーの設置を撮る入力が要る (→ 04 §8 の「プレイヤーの設置と破壊を撮る手段」)。
+  (a) の delay 4 は、状態の成分 (block_state の delay = 4) を付けたアイテムで置く (§4.13)。成分の無いアイテムで置けば delay 1 になり、1 gt の予約と delay × 2 = 2 gt の差が小さくて見分けにくい。
 - 観測: POWERED が true になる gt。
 - 期待の要点: (a) 設置の 1 gt 後 (delay に関係なく)。(b) 近隣更新が来るまで OFF のまま。来たら delay × 2 gt 後。
 
@@ -1124,5 +1167,8 @@ vanilla と同じ単位で切ると、差分を追いやすい。
 - 26.3 LevelAccessor#createTick / Level#nextSubTickCount — 予約を積む時点で通し番号を取る
 - 26.3 CollectingNeighborUpdater の状態つき更新 — コンパレーター更新は積んだ時点の状態を運ぶ
 - 26.3 Block#updateOrDestroy — 形状更新の結果が空気なら Level#destroyBlock、そうでなければ flag から 32 を落として書く
+- 26.3 Level#removeBlock・ServerLevel#updateNeighborsAt (2 引数) — 足場を失った時の 6 × 6 件の送り元は自分のブロック。removeBlock の結果を見ない (§4.6)
+- 26.3 RepeaterBlock#updateShape・ComparatorBlock#updateShape・DiodeBlock#canSurviveOn — 下からの形状更新は、運ばれた座標と状態で足場を見る (§4.15)
+- 26.3 BlockItem#place・#updateBlockStateFromTag・BlockItemStateProperties#apply — 状態の成分は flag 2 で書き直し、その後の状態が setPlacedBy に渡る (§4.13)
 - 26.3 ObserverBlock#tick — 書き込み → 2 gt の予約 → 前方更新の順 (§5.8 の前提)
 - 1.21.1 DiodeBlock#onRemove / LevelChunk#setBlockState — 撤去時の前方更新が flag に依らない (版差)
