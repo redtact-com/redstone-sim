@@ -748,6 +748,13 @@ describe('見張りの規則 (予約の列で、落としてはいけない物)'
       }
     })
   }
+  it.each([['repeater', -1], ['comparator', 0]] as const)('tick 0 に積んだ %s も、盤面から決まる優先度 (%i) だけを通す', (block, want) => {
+    const o = (priority: number) => check({
+      ticks: 2, blocks: [{ pos: SELF, block: diode(block, 'west') }], inputs: [], expect: [],
+      queue: [0, 1].map(t => at(t, { ...one(SELF, { block }, 2 - t), priority })), orderTotal: 1,
+    }).length === 0
+    expect([-3, -2, -1, 0].filter(o)).toEqual([want])
+  })
   it('前のダイオードが後で無くなっても、積んだ時の優先度のまま続く', () => {
     const [self, front] = [diode('repeater', 'west', false, 2), diode('repeater', 'west')]
     expect(check({
