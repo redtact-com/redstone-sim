@@ -616,33 +616,35 @@ describe('予約の列', () => {
     })
   })
 
-  // 2 本では、逆順・間・1 本だけの検査が端だけを見ていても気づけないので、3 本で見る
-  describe('3 本目 (予約の無い物)', () => {
+  // 2 本では、逆順・間・1 本だけの検査が端だけを見ていても気づけないので、4 本で見る (3 本でも、逆順の端が合えば真ん中も合う)
+  describe('予約の無い物を足した 4 本', () => {
     const THIRD = 'lever-wire-lamp'
-    const ALL = [LAMP, PRIO, THIRD]
-    QUEUES[THIRD] = { rows: [], total: 0 }
+    const FOURTH = 'torch-chain-2'
+    const ALL = [LAMP, PRIO, THIRD, FOURTH]
+    for (const n of [THIRD, FOURTH]) QUEUES[n] = { rows: [], total: 0 }
     beforeEach(() => {
-      for (const rel of [`tools/mc-harness/fixtures/${THIRD}.json`, `packages/sim/test/fixtures/${THIRD}.json`]) write(root, rel, readFileSync(join(repoRoot, rel), 'utf-8'))
-      commitAll(root, '3 本目')
+      for (const n of [THIRD, FOURTH]) for (const rel of [`tools/mc-harness/fixtures/${n}.json`, `packages/sim/test/fixtures/${n}.json`]) write(root, rel, readFileSync(join(repoRoot, rel), 'utf-8'))
+      commitAll(root, '足した 2 本')
     })
-    it('2 回目は、端だけでなく、全部がちょうど逆の順', () => {
-      for (const order of [[THIRD, LAMP, PRIO], [PRIO, LAMP, THIRD], [PRIO, THIRD, LAMP], [LAMP, THIRD, PRIO], ALL]) {
-        for (const l of ['a', 'b']) rmSync(dirOf(l), { recursive: true, force: true })
-        const provenance = decide()
-        makeRun('a', ALL, 100, provenance)
-        makeRun('b', order, 157, provenance)
-        expectStopped(place(), /2 回目の計画の並びが、1 回目のちょうど逆でない/)
-      }
-      for (const l of ['a', 'b']) rmSync(dirOf(l), { recursive: true })
+    it.each([
+      ['同じ順', [0, 1, 2, 3]], ['端の 2 本だけが逆', [3, 1, 2, 0]], ['真ん中の 2 本だけが逆', [0, 2, 1, 3]], ['前の半分だけが逆', [3, 2, 0, 1]],
+      ['後ろの半分だけが逆', [2, 3, 1, 0]], ['ずらしただけ', [1, 2, 3, 0]], ['隣どうしを替えた', [1, 0, 3, 2]],
+    ])('2 回目は、全部がちょうど逆の順でなければ止まる (%s)', (_what, order) => {
+      const provenance = decide()
+      makeRun('a', ALL, 100, provenance)
+      makeRun('b', order.map(i => ALL[i]), 157, provenance)
+      expectStopped(place(), /2 回目の計画の並びが、1 回目のちょうど逆でない/)
+    })
+    it('2 回目がちょうど逆の順なら、4 本とも書く', () => {
       twice(ALL)
       expect(place().written).toEqual(ALL)
     })
-    it.each([['a', PRIO], ['a', THIRD], ['b', PRIO], ['b', LAMP]])('前の 1 本との間は、どの 1 本でも見る (%s の %s)', (label, name) => {
+    it.each([['a', PRIO], ['a', THIRD], ['a', FOURTH], ['b', THIRD], ['b', PRIO], ['b', LAMP]])('前の 1 本との間は、どの 1 本でも見る (%s の %s)', (label, name) => {
       twice(ALL)
       edit<OracleResult>(label, `results/${name}.json`, r => { r.placedGameTime-- })
       expectStopped(place(), new RegExp(`${label}: ${name}: 前の \\S+ の最後の tick から置くまでが 60 gt`))
     })
-    it.each([LAMP, PRIO, THIRD])('1 本だけの run は、どれも確かめる (%s)', name => {
+    it.each(ALL)('1 本だけの run は、どれも確かめる (%s)', name => {
       queueNames = ALL
       twice(ALL)
       const dir = solo(ALL)
