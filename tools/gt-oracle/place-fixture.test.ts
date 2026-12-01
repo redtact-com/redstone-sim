@@ -468,10 +468,13 @@ describe('予約の列', () => {
       expectStopped(r, /lamp-off-delay: expect が違う/, before)
       expect(r.lines.join('\n')).toContain('lamp-off-delay: queue が違う')
     })
-    it('置いてある物の description が違っても、足さずに止まる', () => {
+    it('置いてある物の description が違っても、足さずに止まる。--replace で上書きした物は、足したとは言わない', () => {
       const fx = placed(PRIO)
       writeFileSync(placedPath(PRIO), fixtureText({ ...fx, description: fx.description + '。' }))
       expectStopped(placeWithQueue([PRIO], '2'), /priority-on-vs-lamp: description が違う/, placedFiles())
+      const r = place2('--replace', '--solo', dirOf('2solo'))
+      expect(r.written).toEqual([PRIO])
+      expect(r.lines.join('\n')).not.toContain('予約の列を足した (')
     })
     it('一覧の綴りを間違えたら、列なしのまま終わらずに止まる', () => {
       const before = placedFiles()
@@ -500,10 +503,10 @@ describe('予約の列', () => {
       twice([LAMP, PRIO], '2', 300)
       if (f) for (const l of ['2a', '2b']) edit<OracleResult>(l, `results/${PRIO}.json`, f)
     }
-    const other = (r: OracleResult) => { for (const t of r.ticks) for (const e of t.queue!) if (e.block === 'minecraft:repeater') e.priority = -2 }
+    const other = (r: OracleResult) => { for (const t of r.ticks) for (const e of t.queue!) if (e.block === 'minecraft:repeater') e.order++ }
     it('--check は、列の違いを最初の tick と鍵で出す', () => {
       retake(other)
-      expectStopped(place2('--check'), /priority-on-vs-lamp: tick 5 の予約 -1,1,-16 の block repeater: 置いてある物 残り 2・優先度 -1・番号 2・撮った物 残り 2・優先度 -2・番号 2/, placedFiles())
+      expectStopped(place2('--check'), /priority-on-vs-lamp: tick 5 の予約 -1,1,-16 の block repeater: 置いてある物 残り 2・優先度 -1・番号 2・撮った物 残り 2・優先度 -1・番号 3/, placedFiles())
     })
     it('--check は、番号の合計の違いも出す', () => {
       retake(r => { r.counterEnd!++ })
@@ -518,7 +521,7 @@ describe('予約の列', () => {
       edit<OracleResult>(`2solo/${PRIO}`, `results/${PRIO}.json`, other)
       const r = place2('--replace', '--solo', dirOf('2solo'))
       expect(r.code, r.lines.join('\n')).toBe(0)
-      expect(queueOfPlaced(PRIO)![2].entries[0].priority).toBe(-2)
+      expect(queueOfPlaced(PRIO)![2].entries[0]).toMatchObject({ block: 'repeater', order: 3 })
     })
     it('一覧から外すと、列を消すことになるので、--replace が無ければ止まる', () => {
       retake()
@@ -606,6 +609,62 @@ describe('予約の列', () => {
       queueNames = [PRIO]
       rmSync(dirOf(SOLO), { recursive: true })
       expect(place('--solo', dirOf('solo')).written).toEqual([LAMP, PRIO])
+    })
+    it('3 つが同じでも、見張りに落ちる列は書かない', () => {
+      for (const l of ['a', 'b', SOLO]) edit<OracleResult>(l, RESULT, r => { for (const t of r.ticks) for (const e of t.queue!) e.priority = 1 })
+      expectStopped(place('--solo', dirOf('solo')), /lamp-off-delay: 見張り \(queueBoard\) で落ちる/)
+    })
+  })
+
+  // 2 本では、逆順・間・1 本だけの検査が端だけを見ていても気づけないので、3 本で見る
+  describe('3 本目 (予約の無い物)', () => {
+    const THIRD = 'lever-wire-lamp'
+    const ALL = [LAMP, PRIO, THIRD]
+    QUEUES[THIRD] = { rows: [], total: 0 }
+    beforeEach(() => {
+      for (const rel of [`tools/mc-harness/fixtures/${THIRD}.json`, `packages/sim/test/fixtures/${THIRD}.json`]) write(root, rel, readFileSync(join(repoRoot, rel), 'utf-8'))
+      commitAll(root, '3 本目')
+    })
+    it('2 回目は、端だけでなく、全部がちょうど逆の順', () => {
+      for (const order of [[THIRD, LAMP, PRIO], [PRIO, LAMP, THIRD], [PRIO, THIRD, LAMP], [LAMP, THIRD, PRIO], ALL]) {
+        for (const l of ['a', 'b']) rmSync(dirOf(l), { recursive: true, force: true })
+        const provenance = decide()
+        makeRun('a', ALL, 100, provenance)
+        makeRun('b', order, 157, provenance)
+        expectStopped(place(), /2 回目の計画の並びが、1 回目のちょうど逆でない/)
+      }
+      for (const l of ['a', 'b']) rmSync(dirOf(l), { recursive: true })
+      twice(ALL)
+      expect(place().written).toEqual(ALL)
+    })
+    it.each([['a', PRIO], ['a', THIRD], ['b', PRIO], ['b', LAMP]])('前の 1 本との間は、どの 1 本でも見る (%s の %s)', (label, name) => {
+      twice(ALL)
+      edit<OracleResult>(label, `results/${name}.json`, r => { r.placedGameTime-- })
+      expectStopped(place(), new RegExp(`${label}: ${name}: 前の \\S+ の最後の tick から置くまでが 60 gt`))
+    })
+    it.each([LAMP, PRIO, THIRD])('1 本だけの run は、どれも確かめる (%s)', name => {
+      queueNames = ALL
+      twice(ALL)
+      const dir = solo(ALL)
+      edit<OracleResult>(`solo/${name}`, `results/${name}.json`, r => { r.ticks[3].blocks['0,0,0'] = 'minecraft:glass' })
+      expectStopped(place('--solo', dir), new RegExp(`1 本だけの ${name}: ${name} の結果が --run と違う`))
+    })
+    it('予約の無い物 ([] を書く) にも、1 本だけの run を求める', () => {
+      queueNames = [THIRD]
+      twice(ALL)
+      expectStopped(place(), /1 本だけで撮った結果が無い .*: lever-wire-lamp$/m)
+      expect(place('--solo', solo([THIRD])).written).toEqual(ALL)
+      expect([placed(THIRD).queue, placed(THIRD).orderTotal]).toEqual([[], 0])
+    })
+    it('予約の無い物 ([] を書く) も、置いてある物に足すだけで書ける', () => {
+      twice(ALL)
+      expect(place().code).toBe(0)
+      queueNames = [THIRD]
+      twice(ALL, '2', 600)
+      const r = place2('--solo', solo([THIRD], '2', 6000))
+      expect(r.lines).toContain('予約の列を足した (ほかの「比べる」欄は同じ) 1 本: lever-wire-lamp')
+      expect(r.written).toEqual([THIRD])
+      expect([placed(THIRD).queue, placed(THIRD).orderTotal]).toEqual([[], 0])
     })
   })
 })
@@ -879,7 +938,7 @@ describe('置いてある物との比べ', () => {
 
   describe('見張りの入口 (置いて、表を書いて、コミットする)', () => {
     beforeEach(() => {
-      const rows = run(['--run', dirOf('a'), '--same', dirOf('b'), '--replace'], root)
+      const rows = run(['--run', dirOf('a'), '--same', dirOf('b'), '--replace'], root, queueNames)
       expect(rows.code).toBe(0)
       write(root, 'conformance/26.3/README.md', [
         '# 表', '', TABLE_HEADER, '|---|---|---|---|---|---|',
@@ -887,7 +946,7 @@ describe('置いてある物との比べ', () => {
       ].join('\n'))
       commitAll(root, '置いた')
     })
-    const check = () => checkCommitted(loadCommitted(root, '26.3'))
+    const check = () => checkCommitted(loadCommitted(root, '26.3', queueNames))
     it('通る', () => {
       expect(check()).toEqual([])
     })
