@@ -695,6 +695,15 @@ describe('見張りの規則 (予約の列で、落としてはいけない物)'
     expect(o(2)).toEqual([])
     expect(o(3)).toEqual(['queueBoard: tick 1: 0,1,0 の block repeater が残り 3 で現れた (2 のはず)'])
   })
+  it('その tick に現れたリピーターの予約は、今の境目の delay で見る', () => {
+    const o = (length: number) => check({
+      ticks: 6, blocks: [{ pos: [0, 1, 0], block: 'stone' }], inputs: [],
+      expect: [{ tick: 1, changes: [{ pos: [0, 1, 0], block: 'repeater[delay=2,facing=west,locked=false,powered=false]' }] }],
+      queue: Array.from({ length }, (_, i) => at(1 + i, { ...one([0, 1, 0], { block: 'repeater' }, length - i), priority: -1 })), orderTotal: 1,
+    })
+    expect(o(4)).toEqual([])
+    expect(o(2)).toEqual(['queueBoard: tick 1: 0,1,0 の block repeater が残り 2 で現れた (4 のはず)'])
+  })
   // (d) 新しく積まれたダイオードの優先度は、前のマスの facing と自分の点灯で決まる (docs/vanilla/07 §4.7・§4.8・§4.10)。自分は [1,1,1]
   const SELF: [number, number, number] = [1, 1, 1]
   const FRONT: [facing: string, toward: string, front: [number, number, number]][] = [
