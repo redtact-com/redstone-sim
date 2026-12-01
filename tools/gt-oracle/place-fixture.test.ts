@@ -564,6 +564,9 @@ describe('置いてある物との比べ', () => {
     second()
     expect(place2('--check').code).toBe(0)
     expect(run(['--sync-text'], root).code).toBe(0)
+    // 追跡していれば見張り (tracked) が落とす。「手元に無い」とは言わない
+    git(root, ['add', '-f', 'conformance/26.3/._lamp-off-delay.json'])
+    expect(place2('--check').code).toBe(0)
   })
   it('ほかの版の置き場と、置き場の下のフォルダは、顔ぶれに数えない', () => {
     for (const rel of ['conformance/26.4/a.json', 'conformance/26.3/raw/a.json']) write(root, rel, '{}\n')
