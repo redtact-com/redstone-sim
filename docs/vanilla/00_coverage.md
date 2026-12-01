@@ -185,7 +185,7 @@ PL と TK の欄は、2026-11-28 に数え直して直した (§4.3)。
 | BaseRailBlock | NC SU PL RM SV | 15・04 §4.5 | 記述済 |  |
 | BaseTorchBlock | SU SV | 08 §4.1 | 記述済 | 普通のトーチの支えもここ |
 | BeaconBlock | TK USE | 対象外: 画面を開くだけ。BE は 80 gt ごとに台座を数えて効果を配る。信号・状態の書き込みは無い | 対象外 |  |
-| BeehiveBlock | AN SU TK PL RM USE EXP | 14 §4.10・12 §4.9 | 記述済 | 蜜の段のアナログ値・ハサミと瓶 |
+| BeehiveBlock | AN SU TK PL RM USE EXP | 14 §4.10・12 §4.9・04 §4.8・04 §4.14 | 記述済 | 蜜の段のアナログ値・ハサミと瓶 |
 | BeetrootBlock | RT | 11 付録 F.1 (F2)・05 付録 C.1 (F3) | 記述済 |  |
 | BellBlock | NC SU TK PL SV USE PRJ EXP PATH | 11 §4.6・03 §4.7 | 記述済 |  |
 | BigDripleafBlock | NC SU T PL SV ENT PRJ | 11 §4.9・11 付録 F.12 (骨粉)・17 | 記述済 |  |
@@ -578,7 +578,7 @@ C.1 に無い 7 個の場所: kelp_plant・twisting_vines_plant・weeping_vines_
 | server/level/ChunkMap | 01 §4.11 | 記述済 |  |
 | server/level/DistanceManager | 01 §4.11・03 §4.4 | 記述済 |  |
 | world/level/TicketStorage | 01 §4.11 | 記述済 |  |
-| server/level/ServerPlayerGameMode | 01 §4.10・09・15・04 §4.13 | 記述済 |  |
+| server/level/ServerPlayerGameMode | 01 §4.10・09・15・04 §4.13・04 §4.14 | 記述済 |  |
 | server/level/ServerPlayer | 01 §4.10・17 | 記述済 |  |
 | server/network/ServerGamePacketListenerImpl | 01 §4.10 | 記述済 |  |
 | world/level/chunk/LevelChunkSection | 01 §4.5 | 記述済 | ランダム tick の数え上げ |
@@ -610,7 +610,7 @@ C.1 に無い 7 個の場所: kelp_plant・twisting_vines_plant・weeping_vines_
 | world/level/redstone/ExperimentalRedstoneUtils | 04 §4.9・06 | 記述済 |  |
 | world/level/redstone/RedstoneWireEvaluator | 06 §4.9・§4.10 | 記述済 |  |
 | world/level/redstone/DefaultRedstoneWireEvaluator | 06 §4.12・18 | 記述済 |  |
-| world/level/redstone/ExperimentalRedstoneWireEvaluator | 06 §4.13・18 | 記述済 |  |
+| world/level/redstone/ExperimentalRedstoneWireEvaluator | 06 §4.13・18・04 §4.5 | 記述済 |  |
 | world/level/redstone/Redstone | 05 | 記述済 | 信号の定数 |
 | world/level/block/state/BlockState | 05 | 記述済 |  |
 | world/level/block/state/StateDefinition | 05 §3.3 | 記述済 |  |

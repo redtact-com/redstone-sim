@@ -628,7 +628,7 @@ reinforced_deepslate, lodestone, nether_portal, end_portal, end_gateway, barrier
 
 - 値は 1 状態につき 6 方向 × 3 種 = **18 個**である。動的形状でないブロックは、状態のキャッシュを作る時に「空のブロック取得器・原点」で 18 個を計算して持つ。
   だから位置にも周りのブロックにも依らない。状態表の列にできる。
-- 動的形状のブロック (キャッシュを持たない) は、問われるたびにその位置で計算する。支えに効くのは、BE を読むシュルカーボックス (§4.4.3) と moving_piston (付録 A.1・E.1) である。
+- 動的形状のブロック (キャッシュを持たない) は、問われるたびにその位置で計算する。支えに効くのは 2 通りある。BE を読むのはシュルカーボックス (§4.4.3) と moving_piston (付録 A.1・E.1)。座標のずれ (x・z) で形が動くのは bamboo で、上面と下面の CENTER が座標で変わる (床置きのトーチ・感圧板・ランタンが、載る座標と載らない座標がある。原点の答えは偽)。
 - 全面が FULL の面は、CENTER と RIGID も真である。空の面は 3 種とも偽である。3 種が割れるのは、面を一部だけ覆う形 (塀・柵・板ガラスなど) だけである。
 
 **縦切りの 5 種の値** (26.3)。5 種とも getBlockSupportShape を上書きせず、動的形状でもない。
@@ -1406,7 +1406,7 @@ VegetationBlock#updateShape は、向きによらず SU のたびに存続を見
 #### E.1 データ (生成物にする)
 
 - 状態ごとの面の表 (§7.1 の延長): 6 面 × FULL・CENTER・RIGID の頑丈さ、legacy solid、塀の帯 5 本 (中心・北・東・南・西) を当たり判定の底面が覆うかの 5 ビット、当たり判定の上面が空でないか、6 面それぞれが「支えの形か当たり判定で満ちる」か (MultifaceBlock#canAttachTo 用)。
-- 動的な形 (moving_piston・シュルカーボックス) だけ実行時に求める。moving_piston は BE が付く前の SU では空の形として扱う (付録 A.1)。
+- 動的な形 (BE を読む moving_piston・シュルカーボックスと、座標で変わる bamboo の上面・下面の CENTER) だけ実行時に求める。moving_piston は BE が付く前の SU では空の形として扱う (付録 A.1)。
 - タグは版ごとの data から生成し、ブロックの集合 (ビット集合) で持つ。walls・wall_post_override・fences・wooden_fences・shulker_boxes・snow・prevents_nearby_leaf_decay・supports_* など。
 - 接続の例外 (Block#isExceptionForConnection) は、クラス (LeavesBlock の全部) と名指しとタグの合成なので、生成のときに 1 つの集合へ畳む。
 

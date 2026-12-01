@@ -35,8 +35,8 @@ NC = 近隣更新 (neighborChanged)、PP = 形状更新 (updateShape)、CU = コ
 | 投射物・雷 | TargetBlock / LightningRodBlock / WeatheringLightningRodBlock / RodBlock / LightningBolt | 命中強度・持続・落雷点 |
 | 時間・音楽 | DaylightDetectorBlock / DaylightDetectorBlockEntity / JukeboxBlock / JukeboxBlockEntity / JukeboxSongPlayer / JukeboxSong / JukeboxPlayable | 更新周期・演奏中の信号・円盤の値 |
 | 性質 | BlockSetType / Blocks (登録値) / PushReaction | 持続 gt・矢・感知の種類 |
-| 形 | Shapes (rotateAttachFace・rotateHorizontal) / Block (boxZ・cube) / ClipContext / BlockGetter#clip / Cushion / Item#getPlayerPOVHitResult | ボタンとレバーの箱と、輪郭の形を引く所 (§3.5) |
-| 使うの答え | InteractionResult / ServerPlayerGameMode#useItemOn / ServerGamePacketListenerImpl (handleUseItemOn・handleUseItem) | 行動を消費したか・設置へ進むか (§4.2) |
+| 形 | Shapes (rotateAttachFace・rotateHorizontal) / Block (boxZ・cube) / ClipContext / BlockGetter#clip / Cushion / BlockAttachedEntity / Enderman (内部クラス EndermanTakeBlockGoal) / Item#getPlayerPOVHitResult と使い手 (BucketItem・BottleItem・BoatItem・SpawnEggItem・EnderEyeItem・PlaceOnWaterBlockItem) / ServerGamePacketListenerImpl (handleUseItemOn・handleUseItem) / BlockStateBase#isFaceSturdy / BlockBehaviour (getBlockSupportShape・getCollisionShape の既定) | ボタンとレバーの箱と、輪郭の形を引く所 (§3.5)・面の支え (§3.6) |
+| 使うの答え | InteractionResult / ServerPlayerGameMode#useItemOn / ServerGamePacketListenerImpl#handleUseItemOn / BlockBehaviour (useItemOn・useWithoutItem の既定) | 行動を消費したか・設置へ進むか (§4.2) |
 | 呼び出し元 | Entity#checkInsideBlocks / EntitySelector / AbstractArrow / CopperGolemAi / ServerExplosion#canTriggerBlocks / ServerLevel#findLightningRod / SetBlockCommand / LevelChunk#setBlockState | いつ・何を問い合わせるか |
 | データ | data の jukebox_song / timeline の day / dimension_type | 円盤の値と長さ・空の明るさ |
 
@@ -234,9 +234,9 @@ LivingEntity#aiStep) で起きる。モブ・アイテム・矢はエンティ�
 - レバーの箱は powered で変わらない (24 状態で箱は 8 つ)。
 - **当たり判定は無い**。レバーもボタンも登録が noCollision で、当たり判定の形は全状態で空である (レバー 24 + ボタン 360 = 384 状態)。エンティティは通り抜け、面の支えも出さない (§3.6 の「面の支え」)。
 - この箱 (輪郭の形) のうち、**回路の挙動 (信号・取り付け・更新) に使うのは、ボタンの矢探し (§4.2) だけ**である。レバーの箱は回路の挙動に効かない (LeverBlock は entityInside を持たない)。
-  回路の外では、輪郭の形を引く所がほかにある。視線を当てる計算 (ClipContext の OUTLINE の種類が引く形) と、エンティティの側の確かめである。例: 26.3 のクッションは、置く時と 101 tick ごとの確かめで、足元の薄い板と、ブロックの輪郭の形の外接箱が重なるかだけを見る (Cushion#hasAnchorBelow)。だからレバーやボタンの箱も足場に数えうる。床置きのボタンの上のクッションがどうなるかは、確かめが当たった時の箱 (押下中かどうか) との重なりで決まる。ここに挙げたのは例で、引く所の全部ではない。
+  回路の外では、輪郭の形を引く所がほかにある。視線を当てる計算 (ClipContext の OUTLINE の種類が引く形) と、エンティティの側の確かめである。例: 26.3 のクッションは、置く時と 101 tick ごとの確かめで、足場の判定 (Cushion#hasAnchorBelow) が、足元の薄い板と、ブロックの輪郭の形の外接箱が重なるかだけで決まる (確かめの全体には、息の詰まるブロックに埋もれていないかなども入る)。だからレバーやボタンの箱も足場に数えうる。床置きのボタンの上のクッションがどうなるかは、確かめが当たった時の箱 (押下中かどうか) との重なりで決まる。ここに挙げたのは例で、引く所の全部ではない。
 - **ブロックへの右クリック (ServerGamePacketListenerImpl#handleUseItemOn) では**、視線を当てるのはクライアントである。サーバーは、届いた当たりの点が「押したマスの中心から各軸 1.0000001 未満」であることと距離だけを確かめ、箱を引き直さない [26.3 読解: ServerGamePacketListenerImpl#handleUseItemOn, ClipContext, BlockGetter#clip]。
-  アイテムの使う (handleUseItem → Item#use) は別で、BucketItem・BottleItem・BoatItem・SpawnEggItem・EnderEyeItem・PlaceOnWaterBlockItem の 6 クラスは、サーバーが OUTLINE の視線を引き直す (Item#getPlayerPOVHitResult。水に置くブロックは 04 §4.13)。エンダーマンがブロックを持ち去る時の「届くか」の確かめも、OUTLINE の視線を引く。
+  アイテムの使う (handleUseItem → Item#use) は別で、BucketItem・BottleItem・BoatItem・SpawnEggItem・EnderEyeItem・PlaceOnWaterBlockItem の 6 クラスは、サーバーが OUTLINE の視線を引き直す (Item#getPlayerPOVHitResult。水に置くブロックは 04 §4.13)。エンダーマンがブロックを持ち去る時の「届くか」の確かめも、OUTLINE の視線を引く (Enderman の内部クラス EndermanTakeBlockGoal#tick)。
 - だから、**使う・置く・壊すの入力でマスを渡すエンジンでは**、3D の当たりにこの箱を使っても使わなくても、挙動は変わらない。変わるのは、手前の素子の箱の外を通る視線が、奥のマスに届くかどうかだけである。視線を自分で引き直す入力 (上の 6 クラスのアイテム) を足す時は、この箱が挙動に入る。
 
 ### 3.6 導体・押し反応・ダストの接続・面の支え
@@ -1103,8 +1103,9 @@ pressure-plate-wood・pressure-plate-stone・target-conduct・lever-wire-lamp �
 - 26.3 ButtonBlock#useWithoutItem / #press / #tick / #entityInside / #checkPressed / #onExplosionHit / #affectNeighborsAfterRemoval / #ownSignal / #getDirectSignal / #updateNeighbours / #makeShapes
 - 26.3 FaceAttachedHorizontalDirectionalBlock#canSurvive / #canAttach / #getStateForPlacement / #updateShape / #getConnectedDirection
 - 26.3 LeverBlock#makeShapes、Shapes#rotateAttachFace / #rotateHorizontal、Block#boxZ / #cube、ClipContext、BlockGetter#clip — ボタンとレバーの箱 (§3.5)
-- 26.3 Cushion#hasAnchorBelow・BlockAttachedEntity#tick、Item#getPlayerPOVHitResult とその使い手 6 クラス、ServerGamePacketListenerImpl#handleUseItem — 輪郭の形を引くほかの所 (§3.5)
-- 26.3 InteractionResult (Success・Fail・Pass・TryEmptyHandInteraction)、InteractionResult#consumesAction、Success#shouldSwing、ServerPlayerGameMode#useItemOn、ServerGamePacketListenerImpl#handleUseItemOn — 使うの答え (§4.2)
+- 26.3 Cushion#hasAnchorBelow・BlockAttachedEntity#tick、Item#getPlayerPOVHitResult とその使い手 6 クラス、ServerGamePacketListenerImpl#handleUseItem、Enderman の内部クラス EndermanTakeBlockGoal#tick — 輪郭の形を引くほかの所 (§3.5)
+- 26.3 BlockStateBase#isFaceSturdy、BlockBehaviour#getBlockSupportShape・#getCollisionShape の既定、Blocks の登録 (noCollision) — ボタンとレバーの面の支え (§3.6)
+- 26.3 InteractionResult (Success・Fail・Pass・TryEmptyHandInteraction)、InteractionResult#consumesAction、Success#shouldSwing、ServerPlayerGameMode#useItemOn、ServerGamePacketListenerImpl#handleUseItemOn、BlockBehaviour#useItemOn・#useWithoutItem の既定 — 使うの答え (§4.2)
 - 26.3 BasePressurePlateBlock#entityInside / #tick / #checkPressed / #updateNeighbours / #affectNeighborsAfterRemoval / #ownSignal / #getDirectSignal / #getEntityCount / #canSurvive / #getPressedTime
 - 26.3 PressurePlateBlock#getSignalStrength / #getSignalForState / #setSignalForState
 - 26.3 WeightedPressurePlateBlock#getSignalStrength / #getPressedTime
