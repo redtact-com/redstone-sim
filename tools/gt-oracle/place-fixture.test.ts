@@ -7,7 +7,7 @@ import { rawBoards, type RawBoard } from './compare.js'
 import { checkCommitted, loadCommitted, TABLE_HEADER } from './committed.js'
 import { buildPlan, resolveDefinition, type PlanFixture } from './gen-datapack.js'
 import { resultProblems, run, USE_RESULTS, type PlaceResult } from './place-fixture.js'
-import { CAPTURE_PATHS, commitLabel, decideProvenance, git, PROVENANCE_FILE, repoRoot, stampRun, type RunProvenance } from './provenance.js'
+import { CAPTURE_PATHS, commitLabel, decideProvenance, git as gitBare, PROVENANCE_FILE, repoRoot, stampRun, type RunProvenance } from './provenance.js'
 import { fixtureText, type OracleFixture, type OracleResult, type OracleRunSummary } from './to-fixture.js'
 
 // 置く道具を、一時の git リポで本番と同じ入口 (run) から回す。実機も Docker も使わない。
@@ -22,11 +22,11 @@ const PRIO = 'priority-on-vs-lamp'
 const tmp = mkdtempSync(join(tmpdir(), 'gt-place-'))
 afterAll(() => rmSync(tmp, { recursive: true, force: true }))
 
-// 手元の git の設定 (署名・共通のフック) に左右されないようにする
-const commit = (root: string, message: string): void => {
-  git(root, ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null',
-    'commit', '-q', '--allow-empty', '-m', message])
-}
+/** 手元の git の設定 (名前・署名・共通のフック) に左右されない git。名前の設定が無い CI でも、取り込みとコミットができる */
+const git = (root: string, args: readonly string[]): string => gitBare(root, [
+  '-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args,
+])
+const commit = (root: string, message: string): void => { git(root, ['commit', '-q', '--allow-empty', '-m', message]) }
 const commitAll = (root: string, message: string): void => {
   git(root, ['add', '-A'])
   commit(root, message)
@@ -429,7 +429,7 @@ describe('採取系が develop の物でなければ止まる', () => {
     vi.stubEnv('GIT_INDEX_FILE', join(tmp, 'other-index'))
     vi.stubEnv('GIT_WORK_TREE', tmp)
     try {
-      expect(git(root, ['rev-parse', '--git-dir']).trim()).toBe('.git')
+      expect(gitBare(root, ['rev-parse', '--git-dir']).trim()).toBe('.git')
       commitAll(root, '何か')
       expect(decide().problems).toEqual([])
       git(tmp, ['clone', '-q', `file://${root}`, newRoot()])
@@ -454,6 +454,8 @@ describe('採取系が develop の物でなければ止まる', () => {
   it('git のリポでない所では、何も言えないので置けない', () => {
     rmSync(join(root, '.git'), { recursive: true })
     expect(decide().problems.join()).toMatch(/浅い clone.*git status を読めない/)
+    twice()
+    expectStopped(place(), /git ls-files を読めない/)
   })
   it('sha1 の定数が無い版', () => {
     expect(decideProvenance(root, { mc: '26.4', image: IMAGE, defaultImage: IMAGE }).problems.join()).toContain('sha1')
