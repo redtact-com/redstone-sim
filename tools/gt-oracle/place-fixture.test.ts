@@ -644,6 +644,11 @@ describe('予約の列', () => {
       edit<OracleResult>(label, `results/${name}.json`, r => { r.placedGameTime-- })
       expectStopped(place(), new RegExp(`${label}: ${name}: 前の \\S+ の最後の tick から置くまでが 60 gt`))
     })
+    it.each(ALL)('2 回の結果は、どれも比べる (%s)', name => {
+      twice(ALL)
+      edit<OracleResult>('b', `results/${name}.json`, r => { r.ticks[3].blocks['0,0,0'] = 'minecraft:glass' })
+      expectStopped(place(), new RegExp(`^${name}: 2 回の結果が違う \\(tick 2 の 0,0,0: `, 'm'))
+    })
     it.each(ALL)('1 本だけの run は、どれも確かめる (%s)', name => {
       queueNames = ALL
       twice(ALL)
