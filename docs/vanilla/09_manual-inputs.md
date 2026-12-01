@@ -868,7 +868,7 @@ GameEvent block_change、続けて updateSignalStrength (値が変われば flag
   紐だけは onPlace の updateSource でフックを再計算するので、張った線ならフックも powered になって残る。
   ターゲットは onPlace で黙って 0、避雷針は 8 gt 後に消える [26.3 読解: 各 #onPlace の有無]。
 - /setblock は 26.3 で「フラグ 2|256 で置く (この中で onPlace と自分 6 の PP) → 置き換えたなら古い状態の除去フック →
-  自分 6 の NC → 新しい状態がアナログ持ちなら CU」の順になる (SetBlockCommand#setBlock / ServerLevel#updateNeighboursOnBlockSet)。
+  自分 6 の NC → 後始末の初めに読んだ状態がアナログ出力を持てば CU」の順になる (SetBlockCommand#setBlock / ServerLevel#updateNeighboursOnBlockSet)。
   プレイヤーの破壊 (flag 3) とは除去フックと PP の前後が違う (→ 04)。strict を付けるとフラグ 2|816 で置き、
   onPlace も PP も除去フックも後の NC・CU も出さない。どちらもフラグ 256 が入るので、置き換えたコンテナ・ジュークボックス・書見台の中身は落ちない。
 - 型 B (感圧板) は PP が NC より先、型 A は NC が先。同じ gt・同じ優先度でコンパレーター (NC で予約) と

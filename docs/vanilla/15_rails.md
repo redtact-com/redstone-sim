@@ -247,7 +247,7 @@ shouldBeRemoved (neighborChanged から) [26.3 読解: BaseRailBlock]:
 
 最外 (プレイヤーの設置・/setblock・着地) では、1 の中の書き込みも 2 の NC1 も、その場で連鎖ごと走り切る。
 その結果 P の状態が「置こうとした状態」から変わると、外側の Level#setBlock は読み直しで違いを見つけ、自分の NC と SU を出さない (→ 04 §5.5)。
-/setblock の後始末 (updateNeighboursOnBlockSet) はこれと別に走るので、NC6(P) (送り元は新しいブロック) はそちらから出る。検知レールはアナログ出力を持つので、CU(P) も続く [26.3 読解: ServerLevel#updateNeighboursOnBlockSet]。
+/setblock の後始末 (updateNeighboursOnBlockSet) はこれと別に走るので、NC6(P) (送り元は後始末の初めに読んだブロック → 04 §4.11) はそちらから出る。読んだ状態がまだ検知レールなら、CU(P) も続く [26.3 読解: ServerLevel#updateNeighboursOnBlockSet]。
 
 ### 4.3 RailState の部品
 
@@ -596,7 +596,7 @@ updateState の NC6(P↓)・NC6(P↑) は、setBlock が空振りしても出る
 | 撤去フック | onRemove。サーバーで状態が変わるたびに必ず呼ぶ。レールは「同じブロックか」を見ない | affectNeighborsAfterRemoval。「ブロックが変わった、または新しいブロックがレール」かつフラグ 1 か 64 | 同左 | 同左 |
 | 同じ種類のレールを /setblock で上書き | 撤去フックが走る。NC6(P↓) の上の方向で P 自身にも NC が届く | 撤去フックも自分への NC も無い | 同左 | 同左 |
 | レールを /setblock で別のブロックに | 撤去フックは設置フックと SU の前 | SU の後 (後始末の中) | 同左 | 同左 |
-| /setblock の後始末の CU | 無し (後始末は NC6 だけ) | 新しいブロックがアナログ出力を持てば CU (検知レールが当たる) | 同左 | 同左 |
+| /setblock の後始末の CU | 無し (後始末は NC6 だけ) | 後始末の初めに読んだ状態がアナログ出力を持てば CU (検知レールが当たる) | 同左 | 同左 |
 | 直線レールの 180° 回転 (構造物の回転) | north_south と east_west が入れ替わる | 保つ | 同左 | 同左 |
 | checkPressed の「まだ自分か」 | 無し | 無し | 有り | 有り |
 | 自分の書き込み | setBlock (フラグ 3) | 同左 | setBlockAndUpdate (= フラグ 3) | 同左 |
