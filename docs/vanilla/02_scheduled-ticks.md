@@ -175,7 +175,7 @@ ServerLevel#tickTime は時刻を進めた直後に /schedule の関数を実行
 ### 3.6 予約順のカウンター
 
 - Level が 64 bit のカウンターを 1 つ持つ。Level#nextSubTickCount は今の値を返してから 1 増やす。
-- **ディメンションごとに 1 つ**。ブロック用と流体用で共有する。
+- **ディメンションごとに 1 つ**。ブロック用と流体用で共有する (手元の 26.3 の回路 bubble-column-cut で撮って同じ。2026-12-01。fixture はまだコミットされていない)。
 - 保存されない。サーバーを起動するたびに 0 から始まる。
 - createTick が呼ばれるたびに進む。**重複で捨てられる予約でも番号は消費する** (番号を取ってから入れ物に渡すため)。相対順には影響しない。
 - ワールド生成用の WorldGenRegion は別のカウンターを持つが、ProtoChunkTicks は予約順を保存しないので意味を持たない。
@@ -472,7 +472,7 @@ scheduleTick の呼び出しは 133 箇所、問い合わせ (hasScheduledTick�
 | ブロック (クラス#メソッド) | 遅延 | 優先度 | 条件 | ガード | 参照 |
 |---|---|---|---|---|---|
 | リピーター (DiodeBlock#checkTickOnNeighbor) | DELAY×2 (2・4・6・8) | 出力先が別のダイオードの側面・背面なら -3。そうでなく今 ON なら -2。それ以外 -1 | ロックされていない。POWERED と「点くべきか」が食い違う | willTickThisTick が偽 | → 07 |
-| リピーター (DiodeBlock#tick) | DELAY×2 | -2 固定 | tick で OFF → ON にした直後、入力がもう無い (自己 OFF の予約) | 無し | → 07 |
+| リピーター (DiodeBlock#tick) | DELAY×2 | -2 固定 | OFF → ON にする tick の頭で読んだ入力が無い (自己 OFF の予約。ON を書いた後には読み直さず、無条件に積む。→ 07 §4.10) | 無し | → 07 |
 | コンパレーター (ComparatorBlock#checkTickOnNeighbor) | 2 | 出力先が別のダイオードの側面・背面なら -1。それ以外 0 | 計算した出力が BlockEntity の値と違う、または POWERED と「点くべきか」が食い違う | willTickThisTick が偽 (出力の計算より先に見る) | → 07 |
 | リピーター・コンパレーター (DiodeBlock#setPlacedBy) | 1 | | 設置時に「点くべき」 | 無し | → 07 |
 | レッドストーントーチ・壁トーチ (RedstoneTorchBlock#neighborChanged) | 2 | | LIT と「土台が信号を受けているか」が等しい (= 反転すべき) | willTickThisTick が偽 | → 08 |

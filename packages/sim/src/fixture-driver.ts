@@ -133,7 +133,18 @@ export interface Fixture {
   }[]
   inputs: FixtureInput[]
   expect: FixtureExpectEntry[]
-  generated?: { at: string; mc: string; carpet: string }
+  /**
+   * 撮り始めの gameTime (26.3 のオラクルだけが書く。docs/research/18 §7.2)。
+   * tick t (t ≧ 0) の gameTime は startGameTime + t で、tick -1 は tick 0 と同じ。runner は読まない
+   */
+  startGameTime?: number
+  generated?: {
+    at: string
+    mc: string
+    carpet: string
+    /** 26.3 のオラクルで撮った物だけが持つ: 採取系の名前と commit、データの版 */
+    oracle?: { name: string; commit: string; dataVersion: number }
+  }
 }
 
 
