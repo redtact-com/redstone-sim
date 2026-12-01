@@ -23,7 +23,7 @@ import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Fixture } from '../../packages/sim/test/fixture-runner.js'
 import { diffAgainstBaseline, diffRawBoards, diffRuns, rawBoard, rawBoards, type DiffRow } from './compare.js'
-import { checkFixture, conformanceDir, definitionMismatch, draftRow, readBaseline, readDefinition } from './committed.js'
+import { checkFixture, conformanceDir, definitionMismatch, draftRow, isVisible, readBaseline, readDefinition, trackedFiles } from './committed.js'
 import { buildPlan, resolveDefinition, unsupported, type Plan, type PlanFixture } from './gen-datapack.js'
 import { decideProvenance, readProvenance, repoRoot, type RunProvenance } from './provenance.js'
 import { fixtureText, readRun, resultToFixture, type OracleFixture, type OracleResult, type OracleRunSummary } from './to-fixture.js'
@@ -166,7 +166,14 @@ export function fixtureDiff(committed: Fixture, rebuilt: Fixture): string[] {
 }
 
 const placedNames = (dir: string) =>
-  existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.json')).map(f => f.slice(0, -'.json'.length)).sort() : []
+  existsSync(dir) ? readdirSync(dir).filter(f => isVisible(f) && f.endsWith('.json')).map(f => f.slice(0, -'.json'.length)).sort() : []
+
+/** コミットしてある (git の索引にある) 名前。手元で消した物も数えないと、残りだけを見て「同じ」と言ってしまう */
+function trackedNames(root: string, version: string): string[] {
+  const prefix = `conformance/${version}/`
+  return trackedFiles(root).filter(f => f.startsWith(prefix)).map(f => f.slice(prefix.length))
+    .filter(f => isVisible(f) && /^[^/]+\.json$/.test(f)).map(f => f.slice(0, -'.json'.length))
+}
 
 export function placeFixtures(o: PlaceOptions): PlaceResult {
   const lines: string[] = []
@@ -185,9 +192,14 @@ export function placeFixtures(o: PlaceOptions): PlaceResult {
   const dir = conformanceDir(o.root, version)
   const problems = runProblems(o.root, a, b)
 
-  // 顔ぶれ。置いてある物を 1 本でも撮っていなければ、「同じ」と言えない
+  // 顔ぶれ。置いてある物 (手元のフォルダと、コミットした物の和) を 1 本でも撮っていなければ、「同じ」と言えない
   const planned = new Set(a.plan.fixtures.map(f => f.name))
-  const placed = placedNames(dir)
+  const onDisk = placedNames(dir)
+  let tracked: string[] = []
+  try { tracked = trackedNames(o.root, version) } catch { problems.push('git ls-files を読めない') }
+  const gone = tracked.filter(n => !onDisk.includes(n))
+  if (gone.length > 0) problems.push(`コミットした物が手元に無い (git restore で戻す。やめるなら git rm): ${gone.join('・')}`)
+  const placed = [...new Set([...onDisk, ...tracked])].sort()
   const missing = placed.filter(n => !planned.has(n))
   if (missing.length > 0) problems.push(`置いてあるのに撮っていない物がある (全部を撮る): ${missing.join('・')}`)
   const fresh = [...planned].filter(n => !placed.includes(n))
@@ -259,7 +271,9 @@ export function syncText(root: string, version: string): PlaceResult {
   const dir = conformanceDir(root, version)
   const problems: string[] = []
   const changed = new Map<string, string>()
-  for (const name of placedNames(dir)) {
+  const names = placedNames(dir)
+  if (names.length === 0) problems.push(`conformance/${version} に、置いてある物が無い`)
+  for (const name of names) {
     const text = readFileSync(join(dir, `${name}.json`), 'utf-8')
     let fx: Fixture
     try { fx = JSON.parse(text) as Fixture } catch { problems.push(`${name}: JSON として読めない`); continue }
@@ -273,7 +287,7 @@ export function syncText(root: string, version: string): PlaceResult {
   if (problems.length > 0) return { code: 1, lines: [...problems, '何も書いていない'], written: [] }
   for (const [name, text] of changed) writeFileSync(join(dir, `${name}.json`), text)
   const written = [...changed.keys()]
-  return { code: 0, lines: [written.length === 0 ? 'description は全部、定義と同じ' : `description を定義に合わせた: ${written.join('・')}`], written }
+  return { code: 0, lines: [written.length === 0 ? `${names.length} 本: description は全部、定義と同じ` : `${names.length} 本のうち ${written.length} 本の description を定義に合わせた: ${written.join('・')}`], written }
 }
 
 const USAGE = '使い方: npx tsx tools/gt-oracle/place-fixture.ts --run <作業フォルダ a> --same <作業フォルダ b> [--check | --replace] | --sync-text [--version 26.3]'

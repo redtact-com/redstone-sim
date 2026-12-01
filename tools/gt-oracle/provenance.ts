@@ -9,6 +9,7 @@
 //   - CAPTURE_PATHS の中身が今の develop と同じ時に、develop でそれを最後に変えた commit (40 桁) を書く。
 //     この repo は squash でマージして枝を消すので、枝の commit を書くと develop から辿れなくなる
 //   - 「祖先か」ではなく「中身が同じか」を見る。祖先だけだと、直る前の古い枝を通してしまう
+//   - develop は refs/remotes/origin/develop で引く。短い名前だと、手元の同じ名前の枝やタグが先に読まれる
 //   - conformance に置けない理由は problems に並べる。空でない run は、手元で見るのには使えるが、置けない
 // ============================================================
 
@@ -71,6 +72,7 @@ function tryGit(root: string, args: readonly string[]): string | null {
   try { return git(root, args) } catch { return null }
 }
 
+const DEVELOP = 'refs/remotes/origin/develop'
 const lines = (text: string) => text.split('\n').filter(Boolean)
 
 /** 採取系のファイル (リポ相対・名前の順)。追跡していない物も、ディスクにあれば入る */
@@ -128,13 +130,13 @@ export function decideProvenance(root: string, o: DecideOptions): Provenance {
 
   if ((tryGit(root, ['rev-parse', '--is-shallow-repository']) ?? 'true').trim() !== 'false') {
     problems.push('浅い clone なので、採取系の commit を辿れない')
-  } else if (tryGit(root, ['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/develop^{commit}']) === null) {
+  } else if (tryGit(root, ['rev-parse', '--verify', '--quiet', `${DEVELOP}^{commit}`]) === null) {
     problems.push('origin/develop が無い (git fetch origin)')
   } else {
-    if (tryGit(root, ['diff', '--quiet', '--no-ext-diff', 'origin/develop', '--', ...CAPTURE_PATHS]) === null) {
+    if (tryGit(root, ['diff', '--quiet', '--no-ext-diff', DEVELOP, '--', ...CAPTURE_PATHS]) === null) {
       problems.push('採取系の中身が origin/develop と違う (develop の採取系で撮る。枝は develop から切る)')
     }
-    commit = (tryGit(root, ['log', '-1', '--format=%H', 'origin/develop', '--', ...CAPTURE_PATHS]) ?? '').trim() || null
+    commit = (tryGit(root, ['rev-list', '-1', DEVELOP, '--', ...CAPTURE_PATHS]) ?? '').trim() || null
     if (!commit) problems.push('origin/develop に採取系の commit が無い')
   }
 

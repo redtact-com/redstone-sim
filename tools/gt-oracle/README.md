@@ -106,7 +106,9 @@ skipUntil・skipReason は写さない。
 
 ```bash
 # 1. develop から枝を切る (採取系を直した枝では撮らない)
-git fetch origin && git switch -c <枝> origin/develop && npm ci
+#    --no-track が無いと、枝の上流が develop になり、次の push で develop に直に書く形を勧められる
+git fetch origin && git switch --no-track -c <枝> origin/develop && npm ci
+#    26.3 だけの定義 (gt-oracle.test.ts の ONLY_26_3 への名指しと一緒に) と、見張りの下限などは、撮る前に commit する
 
 # 2. EULA に同意したうえで、2 回撮る。置いてある物は、いつも全部を一緒に撮る (新しい名前はその後ろに足す)
 GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh --twice \
@@ -116,7 +118,8 @@ GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh --twice \
 npx tsx tools/gt-oracle/place-fixture.ts \
   --run tools/gt-oracle/work/runs/<日時>-a --same tools/gt-oracle/work/runs/<日時>-b
 
-# 4. 表の行を conformance/26.3/README.md に足し、試験を通して、conformance/26.3/ だけをコミットする
+# 4. 表の行を conformance/26.3/README.md に足し (最初に置く時は「今は 1 本も無い」の行を消す)、試験を通す。
+#    撮った物として撮った後に commit するのは、conformance/26.3/ だけ
 npx vitest run tools/gt-oracle tools/repo-size.test.ts tools/ip-hygiene.test.ts
 ```
 
@@ -125,10 +128,11 @@ npx vitest run tools/gt-oracle tools/repo-size.test.ts tools/ip-hygiene.test.ts
   - 入力の数か並びが定義と違う・gameTime が 1 ずつ続かない・use が Success でない (正しい物は USE_RESULTS に名指しする)
   - 結果の字と、blocks に expect を積んだ盤面が、畳まずに全マス同じでない (expect は材質を畳んで差を取るので、石 → 白い羊毛のような替わりは expect に載らない)
   - 採取系の中身が origin/develop と違う・撮った時と今で違う・作業ツリーに未コミットの変更がある (conformance/26.3 を除く。.gitignore に当たる定義と java も数える)・浅い clone・@redstone/sim が別の checkout を指す・イメージを替えた
-  - 置いてある物を 1 本でも撮っていない・置いてある物と違う (確かめたうえで上書きする時だけ `--replace`)
-- **撮り直しの確かめ**は `--check`。何も書かず、同じなら終了コード 0、違えば差を出して 1。
+  - 見張り (`committed.ts`) の規則で落ちる (定義の blocks に同じ座標が 2 つある、など)
+  - 置いてある物を 1 本でも撮っていない・置いてある物と違う (確かめたうえで上書きする時だけ `--replace`)・コミットした物が手元に無い
+- **撮り直しの確かめ**は `--check`。何も書かず、同じなら終了コード 0、違えば差を出して 1。顔ぶれは、手元の置き場とコミットした物の和で見る。
 - 撮り直しても同じなら、ファイルを書き換えない。比べないのは、毎回変わる `generated.at`・`startGameTime` と、採取系を変えた時だけ変わる `generated.oracle.commit` である。
-- **description だけを直した時**は、撮らずに `npx tsx tools/gt-oracle/place-fixture.ts --sync-text` で定義に合わせる (EULA も Docker も要らない)。定義の description を 1 字でも変えると見張りが落ちるので、この動きを同じ PR に入れる。
+- **description だけを直した時**は、撮らずに `npx tsx tools/gt-oracle/place-fixture.ts --sync-text` で定義に合わせる (EULA も Docker も要らない)。定義の description を 1 字でも変えると見張りが落ちるので、この動きを同じ PR に入れる。置いてある物が無ければ、終了コード 1 で止まる。
 - EULA の印を付けて撮るのは、同意した人の手元だけである。CI は、コミットした物を見張るだけで、jar も取らない。
 
 ## 落とし穴と対処

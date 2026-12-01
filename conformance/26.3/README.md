@@ -30,7 +30,8 @@ Java 版 26.3 の実機で撮った fixture の置き場です。採取系は to
 ## 仕分けの表
 
 - 1 行が 1 本。足し方と撮り方は tools/gt-oracle/README.md「撮ってコミットする手順」。
-- 「1.21.1 との差」は tick ごとのマスの数で、差があれば最初の tick と座標も書く。「TS の sim」は「相手なし」の行だけに当て、合わなければ「違う: 理由 (issue か docs/vanilla の節)」と書く (TS は曲げない)。どちらも試験 (tools/gt-oracle/committed.test.ts) が数え直す。
+- 群は docs/vanilla の V19 §6.6 の群 (A1 ほか)。相手の無い物は、優先度など見張る物の名前。
+- 「1.21.1 との差」は tick ごとのマスの数で、差があれば最初の tick と座標も書く。「TS の sim」は「相手なし」の行だけに当て、合わなければ「違う 10 (最初は tick 0 の 0,1,0): 理由 (issue か docs/vanilla の節)」のように、違うマスの数 (材質は畳む)・最初の tick と座標・理由を書く (TS は曲げない)。どちらの数も試験 (tools/gt-oracle/committed.test.ts) が数え直す。
 - 今は 1 本も無い (道具と見張りだけを先に入れた。撮った物は #449 の次の PR から)。
 
 | fixture | 群 | 1.21.1 との差 | 判定 | 理由 | TS の sim |

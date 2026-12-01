@@ -96,12 +96,15 @@ const text = (t: string) => context({ files: { 'lamp-off-delay': t, 'priority-on
 const late = (f?: (fx: OracleFixture) => void) => (rows: readonly string[]) =>
   edit(fx => { fx.expect = fx.expect.filter((e: { tick: number }) => e.tick !== 14); f?.(fx) }, rows)
 const LATE_DIFF = '5 (最初は tick 14 の 4,1,0)'
-/** 相手なしの見本で、TS の sim と 1 か所違う物 */
-const simDiffers = (rows: readonly string[]): CommittedContext => {
+/** 相手なしの見本で、TS の sim と違う物 (最後の変化が無い)。f でさらに変える */
+const simDiffers = (rows: readonly string[], f?: (fx: OracleFixture) => void): CommittedContext => {
   const fx = structuredClone(prio)
   fx.expect = fx.expect.slice(0, -1)
+  f?.(fx)
   return context({ files: { 'lamp-off-delay': fixtureText(lamp), 'priority-on-vs-lamp': fixtureText(fx) }, rows })
 }
+const SIM_DIFF = '違う 24 (最初は tick 11 の -2,1,-15)'
+const simRow = (cell: string) => row(1, ROWS[1].replace('一致', cell))
 
 /** 何を壊すか・壊した置き場・出るはずの文。文まで見るのは、同じ規則のほかの行が代わりに落ちて、効いていない行を隠さないように */
 type Break = [what: string, ctx: () => CommittedContext, message: RegExp]
@@ -143,6 +146,8 @@ const BREAKS: Record<Rule, Break[]> = {
     ['changes の block が無い', () => edit(fx => { delete (fx.expect[0].changes[0] as any).block }), /^changes の項目 のキーが/],
     ['changes の block が数', () => edit(fx => { (fx.expect[0].changes[0] as any).block = 1 }), /^changes の項目の型が違う/],
     ['generated.oracle が無い', () => edit(fx => { delete (fx.generated as Partial<OracleFixture['generated']>).oracle }), /^generated のキーが/],
+    ['generated の並び', () => edit(fx => { const { at, ...rest } = fx.generated; (fx as any).generated = { ...rest, at } }), /^generated のキーの並びが mc,carpet,oracle,at /],
+    ['generated.oracle の並び', () => edit(fx => { const { name, ...rest } = fx.generated.oracle; (fx.generated as any).oracle = { ...rest, name } }), /^generated\.oracle のキーの並びが commit,dataVersion,name /],
     ['generated.at が数', () => edit(fx => { (fx.generated as any).at = 1 }), /^generated の at・mc・carpet が文字列でない/],
     ['oracle に知らないキー', () => edit(fx => { (fx.generated.oracle as any).host = 'x' }), /^generated\.oracle のキーが .*host/],
     ['oracle.commit が数', () => edit(fx => { (fx.generated.oracle as any).commit = 1 }), /^generated\.oracle の name・commit が文字列でない/],
@@ -174,6 +179,7 @@ const BREAKS: Record<Rule, Break[]> = {
   ],
   region: [
     ['blocks が範囲の外', () => edit(fx => { fx.blocks[0].pos = [99, 0, 0] }), /^blocks の 99,0,0 が範囲の外/],
+    ['blocks が範囲の下限より小さい', () => edit(fx => { fx.blocks[0].pos = [-1, 0, 0] }), /^blocks の -1,0,0 が範囲の外/],
     ['expect が範囲の外', () => edit(fx => { fx.expect[0].changes[0].pos = [0, 9, 0] }), /^tick 2 の 0,9,0 が範囲の外/],
     ['inputs が範囲の外', () => edit(fx => { fx.inputs[0].pos = [0, 9, 0] }), /^inputs の 0,9,0 が範囲の外/],
     ['blocks の重なり', () => edit(fx => { fx.blocks.push(fx.blocks[0]) }), /^blocks の 0,0,0 が 2 つある/],
@@ -192,6 +198,7 @@ const BREAKS: Record<Rule, Break[]> = {
     ['tick が ticks を超える', () => edit(fx => { fx.inputs[1].tick = fx.ticks + 1 }), /tick 19 の入力が ticks \(18\) の外/],
     ['撮れない action', () => edit(fx => { fx.inputs[0].action = 'step' }), /action step は撮れない/],
     ['負の tick', () => edit(fx => { fx.inputs[0].tick = -1 }), /tick -1 の入力/],
+    ['撮れない定義', () => ({ ...context(), definition: n => ({ ...resolveDefinition(n).def, trustAuthored: true }) }), /trustAuthored と見えない状態の注入/],
   ],
   inputOrder: [['use の後に setblock', () => edit(fx => { fx.inputs.push({ tick: 10, pos: [3, 1, 0], action: 'setblock', block: 'air' }) }), /tick 10 で/]],
   definition: [
@@ -212,6 +219,7 @@ const BREAKS: Record<Rule, Break[]> = {
     ['列が足りない', () => context({ rows: [...ROWS, '| x.json | A1 | 0 | 同じ |'] }), /6 列でない/],
     ['空の欄', () => context({ rows: row(0, '| lamp-off-delay.json | A1 | 0 | 同じ |  | — |') }), /空の欄/],
     ['行の重なり', () => context({ rows: [...ROWS, ROWS[0]] }), /同じ行が 2 つ/],
+    ['群が下書きのまま', () => context({ rows: row(0, ROWS[0].replace('| A1 |', '| (群) |')) }), /群が下書きのまま: lamp-off-delay\.json/],
     ['区切りの行が無い', () => context({ readme: ['', TABLE_HEADER, ...ROWS, ''].join('\n') }), /6 列の区切りでない/],
   ],
   tableNames: [
@@ -248,10 +256,21 @@ const BREAKS: Record<Rule, Break[]> = {
   ],
   sim: [
     ['相手のある行で TS を見る', () => context({ rows: row(0, ROWS[0].replace('同じ | — | —', '同じ | — | 一致')) }), /「相手なし」の行だけ/],
-    ['相手なしで見ていない', () => context({ rows: row(1, ROWS[1].replace('一致', '—')) }), /「一致」か「違う: 理由」/],
-    ['もう合っているのに違う', () => context({ rows: row(1, ROWS[1].replace('一致', '違う: #1')) }), /もう合っている/],
-    ['違うのに一致', () => simDiffers(ROWS), /一致と書いてあるが/],
-    ['違う理由が無い', () => simDiffers(row(1, ROWS[1].replace('一致', '違う: 調べ中'))), /違う理由には/],
+    ['相手なしで見ていない', () => context({ rows: simRow('—') }), /「一致」か「違う 数/],
+    ['違う数が無い', () => simDiffers(simRow('違う: #1')), /「一致」か「違う 数/],
+    ['違う理由の欄が無い', () => simDiffers(simRow(SIM_DIFF)), /「一致」か「違う 数/],
+    ['もう合っているのに違う', () => context({ rows: simRow(`${SIM_DIFF}: #1`) }), /表は 違う 24 .*、数え直すと 一致$/],
+    ['違うのに一致', () => simDiffers(ROWS), /表は 一致、数え直すと 違う 24 \(最初は tick 11 の -2,1,-15\) \(実機 /],
+    ['違う数が違う', () => simDiffers(simRow(SIM_DIFF.replace('24', '23') + ': #1')), /表は 違う 23 .*、数え直すと 違う 24 /],
+    ['最初の tick が違う', () => simDiffers(simRow(SIM_DIFF.replace('tick 11', 'tick 12') + ': #1')), /表は .*tick 12 .*、数え直すと .*tick 11 /],
+    ['最初の座標が違う', () => simDiffers(simRow(SIM_DIFF.replace('-2,1,-15', '0,0,0') + ': #1')), /表は .*0,0,0\)、数え直すと .*-2,1,-15\)/],
+    ['違う行で expect を空にする', () => simDiffers(simRow(`${SIM_DIFF}: #1`), fx => { fx.expect = [] }), /表は 違う 24 .*、数え直すと 違う \d{2,} \(最初は tick [0-9] の/],
+    // 最後の変化が 2 tick 遅れて起きる。最初の違いは同じ所で、数だけが減る
+    ['違いの一部だけが消える', () => simDiffers(simRow(`${SIM_DIFF}: #1`), fx => {
+      fx.expect.push({ ...prio.expect[prio.expect.length - 1], tick: prio.expect[prio.expect.length - 1].tick + 2 })
+    }), /表は 違う 24 .*、数え直すと 違う 2 \(最初は tick 11 の -2,1,-15\)/],
+    ['違う理由が無い', () => simDiffers(simRow(`${SIM_DIFF}: 調べ中`)), /違う理由には/],
+    ['番号が理由でなく座標の所にある', () => simDiffers(simRow('違う 24 (最初は tick 11 の #1): 調べ中')), /違う理由には/],
   ],
   tracked: [
     ['jar', () => context({ tracked: ['tools/gt-oracle/work/jars/26.3/server.jar'] }), /決めた場所の外/],
@@ -261,6 +280,14 @@ const BREAKS: Record<Rule, Break[]> = {
     ['別のフォルダの java', () => context({ tracked: ['tools/gt-oracle/java/net/minecraft/Foo.java'] }), /決めた場所の外/],
     ['work の java', () => context({ tracked: ['tools/gt-oracle/work/Foo.java'] }), /決めた場所の外/],
     ['版の外', () => context({ tracked: ['conformance/blocks.json'] }), /決めた場所の外/],
+    ['下のフォルダの ts', () => context({ tracked: ['tools/gt-oracle/lib/x.ts'] }), /決めた場所の外/],
+    ['ts で終わらない名前', () => context({ tracked: ['tools/gt-oracle/x.ts.jar'] }), /決めた場所の外/],
+    ['ほかの sh', () => context({ tracked: ['tools/gt-oracle/x.sh'] }), /決めた場所の外/],
+    ['定義の下のフォルダ', () => context({ tracked: ['tools/gt-oracle/definitions/sub/x.json'] }), /決めた場所の外/],
+    ['定義の json でない名前', () => context({ tracked: ['tools/gt-oracle/definitions/x.json.gz'] }), /決めた場所の外/],
+    ['java の下のフォルダ', () => context({ tracked: ['tools/gt-oracle/java/gtoracle/sub/X.java'] }), /決めた場所の外/],
+    ['置き場のほかの md', () => context({ tracked: ['conformance/26.3/NOTES.md'] }), /決めた場所の外/],
+    ['追跡した隠しファイル', () => context({ tracked: ['conformance/26.3/.DS_Store'] }), /決めた場所の外/],
     ['置き場の下のフォルダ', () => context({ tracked: ['conformance/26.3/raw/blocks.json'] }), /決めた場所の外/],
   ],
 }
@@ -279,8 +306,15 @@ describe('見張りの規則 (見本)', () => {
     }
   })
   it('TS の sim と合わない相手なしは、理由を書けば通る', () => {
-    expect(checkCommitted(simDiffers(row(1, ROWS[1].replace('一致', '違う: V07 §4.10'))))).toEqual([])
-    expect(checkCommitted(simDiffers(row(1, ROWS[1].replace('一致', '違う: #1'))))).toEqual([])
+    expect(checkCommitted(simDiffers(simRow(`${SIM_DIFF}: V07 §4.10`)))).toEqual([])
+    expect(checkCommitted(simDiffers(simRow(`${SIM_DIFF}: #1`)))).toEqual([])
+  })
+  it('sim が持たないブロックを含む相手なしは、例外 1 件を違いとして書く', () => {
+    const unknown = (fx: OracleFixture) => { fx.blocks[0].block = 'no_such_block' }
+    expect(messagesOf(simDiffers(simRow('違う 1 (最初は tick -1 の -): #1'), unknown), 'sim')).toEqual([])
+    expect(messagesOf(simDiffers(ROWS, unknown), 'sim')).toEqual([
+      '表は 一致、数え直すと 違う 1 (最初は tick -1 の -) (実機 -・sim sim が扱えないブロック: no_such_block)',
+    ])
   })
   it('表は CRLF でも読める', () => {
     expect(parseTable(readme(ROWS).replace(/\n/g, '\r\n')).rows).toHaveLength(2)
@@ -302,6 +336,11 @@ describe('表の行の下書き', () => {
   it('差が無ければ「同じ」、生成済みが無ければ「相手なし」', () => {
     expect(draftRow('lamp-off-delay', lamp, baseline121)).toBe('| lamp-off-delay.json | (群) | 0 | 同じ | — | — |')
     expect(draftRow('priority-on-vs-lamp', prio, null)).toBe('| priority-on-vs-lamp.json | (群) | — | 相手なし | (定義の出どころ #番号) | 一致 |')
+  })
+  it('TS の sim と違えば、違うマスの数と最初の tick と座標まで書く', () => {
+    const fx = structuredClone(prio)
+    fx.expect = fx.expect.slice(0, -1)
+    expect(draftRow('priority-on-vs-lamp', fx, null)).toBe(`| priority-on-vs-lamp.json | (群) | — | 相手なし | (定義の出どころ #番号) | ${SIM_DIFF}: (理由) |`)
   })
   it('差は数と、最初の tick と座標で書く', () => {
     expect(diffCell([])).toBe('0')

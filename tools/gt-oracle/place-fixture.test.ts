@@ -1,10 +1,10 @@
 import { afterAll, beforeEach, describe, it, expect, vi } from 'vitest'
-import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { runFixtureOnSim, type Fixture } from '../../packages/sim/test/fixture-runner.js'
 import { rawBoards, type RawBoard } from './compare.js'
+import { checkCommitted, loadCommitted, TABLE_HEADER } from './committed.js'
 import { buildPlan, resolveDefinition, type PlanFixture } from './gen-datapack.js'
 import { resultProblems, run, USE_RESULTS, type PlaceResult } from './place-fixture.js'
 import { CAPTURE_PATHS, commitLabel, decideProvenance, git, PROVENANCE_FILE, repoRoot, stampRun, type RunProvenance } from './provenance.js'
@@ -22,9 +22,14 @@ const PRIO = 'priority-on-vs-lamp'
 const tmp = mkdtempSync(join(tmpdir(), 'gt-place-'))
 afterAll(() => rmSync(tmp, { recursive: true, force: true }))
 
+// 手元の git の設定 (署名・共通のフック) に左右されないようにする
+const commit = (root: string, message: string): void => {
+  git(root, ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null',
+    'commit', '-q', '--allow-empty', '-m', message])
+}
 const commitAll = (root: string, message: string): void => {
   git(root, ['add', '-A'])
-  git(root, ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', message])
+  commit(root, message)
 }
 const write = (root: string, rel: string, text: string): void => {
   mkdirSync(dirname(join(root, rel)), { recursive: true })
@@ -32,9 +37,22 @@ const write = (root: string, rel: string, text: string): void => {
 }
 const toDevelop = (root: string) => git(root, ['update-ref', 'refs/remotes/origin/develop', 'HEAD'])
 
+/** 採取系。provenance.ts の CAPTURE_PATHS と別に、字で持つ (片方から落ちたら気づけるように) */
+const CAPTURE = [
+  'tools/gt-oracle/java',
+  'tools/gt-oracle/run.sh',
+  'tools/gt-oracle/fetch-jar.ts',
+  'tools/gt-oracle/gen-datapack.ts',
+  'tools/gt-oracle/to-fixture.ts',
+  'tools/mc-harness/runner/generate.ts',
+  'packages/sim/src/mcstate.ts',
+  'packages/sim/src/blocks/blockNames.ts',
+]
+const fileOf = (p: string) => (p === 'tools/gt-oracle/java' ? `${p}/gtoracle/Driver.java` : p)
+
 const template = join(tmp, 'template')
 mkdirSync(template)
-for (const p of CAPTURE_PATHS) write(template, p === 'tools/gt-oracle/java' ? `${p}/gtoracle/Driver.java` : p, `// ${p}\n`)
+for (const p of CAPTURE) write(template, fileOf(p), `// ${p}\n`)
 for (const n of [LAMP, PRIO]) write(template, `tools/gt-oracle/definitions/${n}.json`, readFileSync(join(repoRoot, `tools/gt-oracle/definitions/${n}.json`), 'utf-8'))
 write(template, 'tools/mc-harness/fixtures/keep.json', '{}\n')
 write(template, `packages/sim/test/fixtures/${LAMP}.json`, readFileSync(join(repoRoot, `packages/sim/test/fixtures/${LAMP}.json`), 'utf-8'))
@@ -208,7 +226,12 @@ describe('撮った 2 回を確かめて、合わなければ止まる', () => {
     ['2 回とも同じ失敗', /lamp-off-delay: 失敗している: boom/, () => both<OracleResult>(RESULT, r => { r.error = 'boom' })],
     ['_run.json で失敗', /成功になっていない/, () => both<OracleRunSummary>('results/_run.json', s => { s.fixtures[0].ok = false })],
     ['run の失敗', /run が失敗している/, () => both<OracleRunSummary>('results/_run.json', s => { s.error = '掃除に失敗' })],
-    ['_run.json が無い', /最後まで走っていない/, () => { unlinkSync(join(dirOf('a'), 'results', '_run.json')) }],
+    ['_run.json が無い', /a: lamp-off-delay: _run\.json が無い/, () => { unlinkSync(join(dirOf('a'), 'results', '_run.json')) }],
+    ['b だけ _run.json が無い', /b: lamp-off-delay: _run\.json が無い/, () => { unlinkSync(join(dirOf('b'), 'results', '_run.json')) }],
+    ['b だけ run の失敗', /b: lamp-off-delay: run が失敗している: 掃除に失敗/, () => edit<OracleRunSummary>('b', 'results/_run.json', s => { s.error = '掃除に失敗' })],
+    ['b だけ 1 本の失敗', /b: lamp-off-delay: _run\.json で成功になっていない/, () => edit<OracleRunSummary>('b', 'results/_run.json', s => { s.fixtures[0].error = 'boom' })],
+    ['b だけ _run.json に名前が無い', /b: lamp-off-delay: _run\.json で成功になっていない/, () => edit<OracleRunSummary>('b', 'results/_run.json', s => { s.fixtures.shift() })],
+    ['b だけ結果が無い', /b: lamp-off-delay: 結果が無い/, () => { unlinkSync(join(dirOf('b'), RESULT)) }],
     ['計画の版が違う', /計画の版 26\.2 が、撮った版 26\.3 と違う/, () => both<{ mc: string }>('plan.json', p => { p.mc = '26.2' })],
     ['撮れない入力を持つ定義', /lamp-off-delay: tick 2 の action step はまだ写していない/, () => {
       const rel = `tools/gt-oracle/definitions/${LAMP}.json`
@@ -231,6 +254,7 @@ describe('撮った 2 回を確かめて、合わなければ止まる', () => {
     ['結果が無い', /結果が無い/, () => { for (const l of ['a', 'b']) unlinkSync(join(dirOf(l), RESULT)) }],
     ['入力が足りない', /入力の数か並び/, () => both<OracleResult>(RESULT, r => { r.inputs.pop() })],
     ['入力の並びが違う', /入力の数か並び/, () => both<OracleResult>(RESULT, r => { r.inputs.reverse() })],
+    ['入力の action が違う', /入力の数か並び/, () => both<OracleResult>(RESULT, r => { r.inputs[0].action = 'setblock' })],
     ['入力の座標が違う', /入力の数か並び/, () => both<OracleResult>(RESULT, r => { r.inputs[0].pos = [1, 1, 0] })],
     ['入力が入った gameTime が違う', /入力の gameTime/, () => both<OracleResult>(RESULT, r => { r.inputs[0].gameTime = 1 })],
     ['use が Pass', /use の結果が Pass,Success/, () => both<OracleResult>(RESULT, r => { r.inputs[0].result = 'Pass' })],
@@ -262,14 +286,26 @@ describe('撮った 2 回を確かめて、合わなければ止まる', () => {
       expect(results.some(r => r !== 'Success'), name).toBe(true)
     }
   })
-  it('コマンドの入力は、成功していなければ止まる', () => {
-    const def = buildPlan('26.3', [resolveDefinition('wire-cut-conductor-power')]).fixtures[0]
+  /** 盤面の無い結果。use は全部 Success */
+  const bare = (name: string): [PlanFixture, OracleResult, OracleRunSummary] => {
+    const def = buildPlan('26.3', [resolveDefinition(name)]).fixtures[0]
     const result = {
       name: def.name, oracle: 'gt-oracle', mc: '26.3', dataVersion: 5023, startGameTime: 10,
       inputs: def.inputs.map(i => ({ tick: i.tick, action: i.action, pos: i.pos, gameTime: 10 + i.tick, result: 'Success', command: { success: true } })),
       ticks: Array.from({ length: def.ticks + 2 }, (_, i) => ({ tick: i - 1, gameTime: 10 + Math.max(i - 1, 0), blocks: {} })),
     } as unknown as OracleResult
     const summary = { oracle: 'gt-oracle', mc: '26.3', dataVersion: 5023, fixtures: [{ name: def.name, ok: true }] } as unknown as OracleRunSummary
+    return [def, result, summary]
+  }
+  it.each(Object.keys(USE_RESULTS))('名指しした %s は、名指しした結果の時だけ通る (全部 Success でも止まる)', name => {
+    const [def, result, summary] = bare(name)
+    expect(resultProblems(def, result, summary)).toEqual([expect.stringContaining(`(${USE_RESULTS[name].join(',')} のはず`)])
+    const uses = result.inputs.filter(i => i.action === 'use')
+    uses.forEach((i, k) => { i.result = USE_RESULTS[name][k] })
+    expect(resultProblems(def, result, summary)).toEqual([])
+  })
+  it('コマンドの入力は、成功していなければ止まる', () => {
+    const [def, result, summary] = bare('wire-cut-conductor-power')
     expect(def.inputs.some(i => i.action === 'setblock')).toBe(true)
     expect(resultProblems(def, result, summary)).toEqual([])
     const i = result.inputs.findIndex(x => x.action === 'setblock')
@@ -293,11 +329,19 @@ describe('採取系が develop の物でなければ止まる', () => {
       git(root, ['checkout', '-q', '--detach', old])
       twice()
     }],
-    ['畳み方の本体 (blockNames.ts) が違う', /origin\/develop と違う/, () => {
-      write(root, 'packages/sim/src/blocks/blockNames.ts', '// 直した\n')
+    // 短い名前の origin/develop は、手元の同じ名前の枝とタグを先に読む
+    ['枝で直した採取系を、手元の origin/develop という枝とタグが指している', /origin\/develop と違う/, () => {
+      write(root, 'tools/gt-oracle/run.sh', '# 直した\n')
+      commitAll(root, '枝で直した')
+      for (const ref of ['refs/heads/origin/develop', 'refs/tags/origin/develop']) git(root, ['update-ref', ref, 'HEAD'])
+      twice()
+      expect(decide().commit).toBe(CAPTURE_COMMIT)
+    }],
+    ...CAPTURE.map((p): [string, RegExp, () => void] => [`採取系 ${p} が違う`, /origin\/develop と違う/, () => {
+      write(root, fileOf(p), '// 直した\n')
       commitAll(root, '枝で直した')
       twice()
-    }],
+    }]),
     ['撮った後に採取系が変わった (develop に入った)', /撮った後に採取系の中身が変わっている/, () => {
       twice()
       write(root, 'tools/gt-oracle/run.sh', '# 直した\n')
@@ -318,12 +362,13 @@ describe('採取系が develop の物でなければ止まる', () => {
     ['撮った後の未コミットの変更', /今の作業ツリー: 未コミットの変更/, () => { twice(); write(root, 'docs.md', '書きかけ\n') }],
     ['ほかの版の置き場', /未コミットの変更がある: \?\? conformance\/26\.4\//, () => { write(root, 'conformance/26.4/README.md', 'x\n'); twice() }],
     ['.gitignore に当たる定義', /!! tools\/gt-oracle\/definitions\/zz-x\.json/, () => { write(root, 'tools/gt-oracle/definitions/zz-x.json', '{}\n'); twice() }],
+    ['.gitignore に当たる 1.21.1 の定義', /!! tools\/mc-harness\/fixtures\/zz-x\.json/, () => { write(root, 'tools/mc-harness/fixtures/zz-x.json', '{}\n'); twice() }],
     ['.gitignore に当たる java', /!! tools\/gt-oracle\/java\/gtoracle\/A\.local\.java/, () => { write(root, 'tools/gt-oracle/java/gtoracle/A.local.java', '//\n'); twice() }],
     ['origin/develop が無い', /origin\/develop が無い/, () => { git(root, ['update-ref', '-d', 'refs/remotes/origin/develop']); twice() }],
     ['develop に採取系が無い', /採取系の commit が無い/, () => {
       git(root, ['checkout', '-q', '--orphan', 'empty'])
       git(root, ['rm', '-rqf', '--cached', '.'])
-      git(root, ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', '空'])
+      commit(root, '空')
       toDevelop(root)
       twice()
     }],
@@ -353,10 +398,54 @@ describe('採取系が develop の物でなければ止まる', () => {
       expectStopped(place(), message)
     })
   }
+  it('採取系の一覧', () => {
+    expect([...CAPTURE_PATHS]).toEqual(CAPTURE)
+  })
+  it.each(['取り込まない枝', '取り込む枝'])('squash でマージした採取系は、その commit を書く (%s)', kind => {
+    const before = git(root, ['rev-parse', 'HEAD']).trim()
+    for (const text of ['# 直した 1\n', '# 直した 2\n']) {
+      write(root, 'tools/gt-oracle/run.sh', text)
+      commitAll(root, '枝で直した')
+    }
+    const branch = git(root, ['rev-parse', 'HEAD']).trim()
+    git(root, ['checkout', '-q', '--detach', before])
+    write(root, 'tools/gt-oracle/run.sh', '# 直した 2\n')
+    commitAll(root, 'squash')
+    const squash = git(root, ['rev-parse', 'HEAD']).trim()
+    toDevelop(root)
+    git(root, ['checkout', '-q', '--detach', branch])
+    if (kind === '取り込む枝') {
+      git(root, ['merge', '-q', '--no-commit', '--no-ff', squash])
+      commit(root, 'develop を取り込む')
+    }
+    twice()
+    expect(place().code).toBe(0)
+    expect(placed(LAMP).generated.oracle.commit).toBe(squash)
+  })
+  it('git は、フックの中から呼ばれた時の GIT_DIR や GIT_INDEX_FILE を引き継がない', () => {
+    // 引き継ぐと、pre-commit の中で試験を回した時に、本物の索引に書いてしまう
+    const other = join(tmp, 'other.git')
+    vi.stubEnv('GIT_DIR', other)
+    vi.stubEnv('GIT_INDEX_FILE', join(tmp, 'other-index'))
+    vi.stubEnv('GIT_WORK_TREE', tmp)
+    try {
+      expect(git(root, ['rev-parse', '--git-dir']).trim()).toBe('.git')
+      commitAll(root, '何か')
+      expect(decide().problems).toEqual([])
+      git(tmp, ['clone', '-q', `file://${root}`, newRoot()])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    expect([existsSync(other), existsSync(join(tmp, 'other-index'))]).toEqual([false, false])
+    // git を呼ぶのは provenance.ts の git() だけ
+    const dir = join(repoRoot, 'tools', 'gt-oracle')
+    const callers = readdirSync(dir).filter(f => f.endsWith('.ts') && /(exec|spawn)\w*\(\s*['"`]git\b/.test(readFileSync(join(dir, f), 'utf-8')))
+    expect(callers).toEqual(['provenance.ts'])
+  })
   it('浅い clone', () => {
     const origin = root
     root = newRoot()
-    execFileSync('git', ['clone', '-q', '--depth', '1', '-b', 'develop', `file://${origin}`, root], { stdio: 'ignore' })
+    git(tmp, ['clone', '-q', '--depth', '1', '-b', 'develop', `file://${origin}`, root])
     mkdirSync(join(root, 'node_modules', '@redstone'), { recursive: true })
     symlinkSync('../../packages/sim', join(root, 'node_modules', '@redstone', 'sim'))
     twice()
@@ -450,6 +539,71 @@ describe('置いてある物との比べ', () => {
     expectStopped(place2('--check'), /lamp-off-delay: generated が違う/, placedFiles())
     writeFileSync(placedPath(LAMP), fixtureText({ ...fx, inputs: [] }))
     expectStopped(place2('--check'), /lamp-off-delay: inputs が違う/, placedFiles())
+    writeFileSync(placedPath(LAMP), fixtureText({ ...fx, description: fx.description + '。' }))
+    expectStopped(place2('--check'), /lamp-off-delay: description が違う/, placedFiles())
+  })
+  it('コミットした物を手元で消していたら、残りだけを見て「同じ」と言わず、書き直しもしない', () => {
+    commitAll(root, '置いた')
+    unlinkSync(placedPath(PRIO))
+    const before = placedFiles()
+    second([LAMP])
+    expectStopped(place2('--check'), /撮っていない物がある \(全部を撮る\): priority-on-vs-lamp/, before)
+    expectStopped(place2(), /撮っていない物がある/, before)
+    for (const l of ['2a', '2b']) rmSync(dirOf(l), { recursive: true })
+    second()
+    expectStopped(place2('--check'), /コミットした物が手元に無い .*: priority-on-vs-lamp/, before)
+    expectStopped(place2(), /コミットした物が手元に無い/, before)
+    // やめる時は、索引からも消す
+    git(root, ['rm', '-q', '--cached', `conformance/26.3/${PRIO}.json`])
+    expect(place2().written).toEqual([PRIO])
+  })
+  it('手元の隠しファイルは、置いてある物に数えない', () => {
+    write(root, 'conformance/26.3/._lamp-off-delay.json', 'x')
+    second()
+    expect(place2('--check').code).toBe(0)
+    expect(run(['--sync-text'], root).code).toBe(0)
+  })
+  it('ほかの版の置き場と、置き場の下のフォルダは、顔ぶれに数えない', () => {
+    for (const rel of ['conformance/26.4/a.json', 'conformance/26.3/raw/a.json']) write(root, rel, '{}\n')
+    commitAll(root, 'ほかの版')
+    second()
+    expect(place2('--check').code).toBe(0)
+  })
+
+  describe('見張りの入口 (置いて、表を書いて、コミットする)', () => {
+    beforeEach(() => {
+      const rows = run(['--run', dirOf('a'), '--same', dirOf('b'), '--replace'], root)
+      expect(rows.code).toBe(0)
+      write(root, 'conformance/26.3/README.md', [
+        '# 表', '', TABLE_HEADER, '|---|---|---|---|---|---|',
+        `| ${LAMP}.json | A1 | 0 | 同じ | — | — |`, `| ${PRIO}.json | 優先度 | — | 相手なし | #449 | 一致 |`, '',
+      ].join('\n'))
+      commitAll(root, '置いた')
+    })
+    const check = () => checkCommitted(loadCommitted(root, '26.3'))
+    it('通る', () => {
+      expect(check()).toEqual([])
+    })
+    it('追跡しているファイルを読む', () => {
+      for (const rel of ['tools/gt-oracle/server.jar', 'conformance/blocks.json']) write(root, rel, 'x\n')
+      expect(check()).toEqual([])
+      git(root, ['add', 'tools/gt-oracle/server.jar', 'conformance/blocks.json'])
+      expect(check().map(p => [p.rule, p.at])).toEqual([['tracked', 'conformance/blocks.json'], ['tracked', 'tools/gt-oracle/server.jar']])
+    })
+    it('追跡していない隠しファイルでは落ちず、追跡したら落ちる', () => {
+      for (const f of ['.DS_Store', '._lamp-off-delay.json']) write(root, `conformance/26.3/${f}`, 'x')
+      expect(check()).toEqual([])
+      git(root, ['add', '-f', 'conformance/26.3/.DS_Store'])
+      expect(check().map(p => [p.rule, p.at])).toEqual([['tracked', 'conformance/26.3/.DS_Store']])
+    })
+    it('手で書き換えた物・置いただけの物で落ちる', () => {
+      const text = readFileSync(placedPath(LAMP), 'utf-8')
+      writeFileSync(placedPath(LAMP), text.replace('"tick": 14', '"tick": 15'))
+      expect(check().map(p => p.rule)).toContain('diff')
+      writeFileSync(placedPath(LAMP), text)
+      write(root, 'conformance/26.3/x.json', text)
+      expect(check().map(p => p.rule)).toContain('tableNames')
+    })
   })
 
   describe('--sync-text', () => {
@@ -466,7 +620,14 @@ describe('置いてある物との比べ', () => {
       expect(Object.keys(placed(LAMP))).toEqual(Object.keys(before))
       expect(readFileSync(placedPath(LAMP), 'utf-8')).toBe(fixtureText(placed(LAMP)))
       expect(readFileSync(placedPath(PRIO), 'utf-8')).toBe(other)
+      expect(r.lines).toEqual(['2 本のうち 1 本の description を定義に合わせた: lamp-off-delay'])
       expect(sync().written).toEqual([])
+      expect(sync().lines).toEqual(['2 本: description は全部、定義と同じ'])
+    })
+    it('無い版・空の置き場では、「同じ」と言わずに止まる', () => {
+      expectStopped(run(['--sync-text', '--version', '26.4'], root), /conformance\/26\.4 に、置いてある物が無い/, placedFiles())
+      for (const n of [LAMP, PRIO]) unlinkSync(placedPath(n))
+      expectStopped(sync(), /conformance\/26\.3 に、置いてある物が無い/)
     })
     it('ほかの欄が定義と違えば、撮り直しが要るので何も書かない', () => {
       writeFileSync(defPath(), JSON.stringify({ ...readJson<Fixture>(defPath()), description: '直した文', ticks: 17 }))

@@ -20,7 +20,8 @@ const lamp = resolveDefinition('lamp-off-delay')
 /**
  * 1.21.1 の定義 (tools/mc-harness/fixtures) に相手が無い、26.3 だけの定義。ここに名指しした物のほかは、
  * 相手が無ければ落ちる (綴りの間違いと、定義でない json の持ち込みを止める)。
- * 優先度 (TickPriority) を見張る物。定義の出どころは #449 のコメント
+ * priority-* は優先度 (TickPriority) を、repeater-locked-front-update は locked だけが変わった時の前方更新 (V07 §4.12) を見張る物。
+ * 定義の出どころは #449 のコメント
  */
 const ONLY_26_3 = [
   'priority-face-to-face',
@@ -30,6 +31,7 @@ const ONLY_26_3 = [
   'priority-on-vs-self-off-lock',
   'priority-series-vs-self-off',
   'priority-side-lock',
+  'repeater-locked-front-update',
 ]
 
 describe('定義 (tools/gt-oracle/definitions)', () => {
@@ -144,6 +146,15 @@ describe('run.sh', () => {
   const sh = readFileSync(join(definitionsDir, '..', 'run.sh'), 'utf-8')
   it('既定のイメージは digest で固定する', () => {
     expect(sh).toMatch(/^DEFAULT_IMAGE="[^"@]+@sha256:[0-9a-f]{64}"$/m)
+  })
+  it('使うイメージと既定のイメージを provenance.ts に渡し、docker run は 2 つとも、渡したイメージで動かす', () => {
+    expect(sh).toMatch(/^IMAGE="\$\{GT_ORACLE_IMAGE:-\$DEFAULT_IMAGE\}"$/m)
+    expect(sh.split(/^(?:DEFAULT_)?IMAGE=/m)).toHaveLength(3)
+    expect(/^.*\/provenance\.ts" decide .*$/m.exec(sh)![0]).toContain(' --image "$IMAGE" --default-image "$DEFAULT_IMAGE" ')
+    const runs = [...sh.matchAll(/^ *docker run .*\\\n/gm)].map(m => m[0])
+    expect(runs).toHaveLength(2)
+    expect(sh.split('docker run')).toHaveLength(3)
+    for (const r of runs) expect(r).toMatch(/^ *docker run "\$\{DOCKER_ARGS\[@\]\}" -w \S+ "\$IMAGE" \\\n$/)
   })
   it('採取系の commit と日時は、jar を取る前に 1 回だけ決め、run ごとに書く', () => {
     const at = (s: string) => { expect(sh.split(s), s).toHaveLength(2); return sh.indexOf(s) }

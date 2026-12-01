@@ -271,7 +271,7 @@ Nucleation のコードは移植しない (16 §5)。Mojang の GameTestServer �
 Nucleation は保護されたメソッドをリフレクションで呼んで 1 tick ずつ進めるが、この設計はテスト関数の毎 tick の呼び出しを使うので、その必要が無い。
 
 1. **jar の取得** (起動のたび)
-   1. piston-meta の version manifest から 26.3 の version JSON を取り、サーバ jar の URL と sha1 を得る。tools/decompile/fetch-and-decompile.sh と同じ手順である
+   1. サーバ jar の sha1 は定数で持ち、手元の jar が合わない時だけ、piston-meta の version manifest から 26.3 の version JSON を取って URL を得る (#449)。tools/decompile/fetch-and-decompile.sh と同じ手順である
    2. jar は bundler 形式で、62,294,556 バイトある。META-INF/versions の中の本体 jar と、META-INF/libraries の 39 個のライブラリを作業フォルダへ展開し、クラスパスにする
    3. 作業フォルダは gitignore にする。CI のキャッシュと成果物にも残さない
 2. **起動コード** (自前。Java 25。展開した jar に対して javac する)
@@ -428,7 +428,7 @@ Nucleation は保護されたメソッドをリフレクションで呼んで 1 
 |---|---|---|---|
 | name・description・ticks・region・blocks・inputs | 定義から写す | 同じ定義から写す | 定義 (tools/mc-harness/fixtures) は両方で共有する |
 | mcVersion | "1.21.1" | "26.3" | — |
-| expect | 変化のあった tick の差分。書く形 (名前空間なし・プロパティキー昇順・材質を畳まない) | 同じ形 | 比べる形 (mcstate.ts の canonicalize) も同じ |
+| expect | 変化のあった tick の差分。書く形 (名前空間なし・プロパティキー昇順・材質を畳まない) | 同じ形 | expect を作る時と TS に当てる時は、mcstate.ts の canonicalize で比べる。1.21.1 との差と、置く時の照らしは畳まない (#449) |
 | generated | at・mc・carpet | at・mc・carpet ("none")・oracle (採取系の名前・採取系の commit・データの版) | Fixture 型に oracle を任意の欄で足す |
 | trustAuthored・scheduled・comparators・cooldowns | 保存データから読む | 直接読む。scheduled に予約順を足せる | 足す欄は任意。今の runner は読まない |
 | skipUntil・skipReason | 定義と生成済みで同じ | 写さない | 1.21.1 の TS の事情なので (#449) |
