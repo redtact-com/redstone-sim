@@ -183,6 +183,58 @@ describe('run.sh', () => {
     expect(at('/provenance.ts" decide')).toBeLessThan(at('/fetch-jar.ts"'))
     expect(at('/provenance.ts" stamp')).toBeLessThan(at('/gen-datapack.ts"'))
   })
+
+  // 身代わりの npx と docker で動かす。計画を作る呼び出しの名前の並びを、呼んだ順に返す (字を見る試験では、渡し忘れに気づけない)。
+  // jar も Docker も使わないので、EULA への同意の段を外した写しを動かす (試験から同意の印を付けない)
+  const dir = mkdtempSync(join(tmpdir(), 'gt-run-'))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  const noEula = sh.replace(/^if \[\[ "\$\{GT_ORACLE_ACCEPT_EULA:-\}" != "true" \]\]; then\n[\s\S]*?\nfi\n/m, '')
+  const runSh = (args: string[], fails = '', text = noEula): { status: number | null; plans: string[]; out: string } => {
+    const [bin, gt, log] = [join(dir, 'bin'), join(dir, 'repo', 'tools', 'gt-oracle'), join(dir, 'log')]
+    for (const d of [join(dir, 'repo'), bin]) rmSync(d, { recursive: true, force: true })
+    for (const d of [bin, gt]) mkdirSync(d, { recursive: true })
+    writeFileSync(join(gt, 'run.sh'), text)
+    writeFileSync(log, '')
+    // fails は「失敗させる呼び出し 引数」の形 (* が使える)
+    writeFileSync(join(bin, 'docker'), '#!/usr/bin/env bash\n[[ "docker $*" != $STUB_FAILS ]]\n', { mode: 0o755 })
+    // npx --no-install tsx <ファイル> <引数 ...>
+    writeFileSync(join(bin, 'npx'), [
+      '#!/usr/bin/env bash', 'shift 2', 'file="$(basename "$1")"; shift',
+      'case "$file" in',
+      '  gen-datapack.ts) echo "$*" >> "$STUB_LOG" ;;',
+      '  compare.ts) if [[ "$1" == --same ]]; then echo "same ${2##*/} ${3##*/}" >> "$STUB_LOG"; fi ;;',
+      'esac', '[[ "$file $*" != $STUB_FAILS ]]', '',
+    ].join('\n'), { mode: 0o755 })
+    const r = spawnSync('bash', [join(gt, 'run.sh'), ...args], {
+      encoding: 'utf-8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GT_ORACLE_ACCEPT_EULA: '', STUB_LOG: log, STUB_FAILS: fails },
+    })
+    const plans = readFileSync(log, 'utf-8').split('\n').filter(Boolean).map(l => l.replace(/^--run \S+\/runs\/(\S+) --version \S+/, '$1').replace(/\b\d{8}-\d{6}-/g, ''))
+    return { status: r.status, plans, out: r.stdout + r.stderr }
+  }
+  it.each<[string[], string[]]>([
+    [[], ['a lever-wire-lamp lamp-off-delay']],
+    [['x', 'y', 'z'], ['a x y z']],
+    [['--twice', 'x', 'y', 'z'], ['a x y z', 'b z y x', 'same a b']],
+    [['x', '--twice', 'y'], ['a x y', 'b y x', 'same a b']],
+    [['--solo', 'x', 'y', 'z'], ['solo/x x', 'solo/y y', 'solo/z z']],
+  ])('%j で作る計画は %j', (args, plans) => {
+    const r = runSh(args)
+    expect([r.status, r.plans], r.out).toEqual([0, plans])
+  })
+  it.each<[string[], string]>([
+    ...['to-fixture.ts *-a', 'to-fixture.ts *-b', 'docker *-a/server *', 'docker *-b/server *', 'compare.ts --same *'].map((f): [string[], string] => [['x', '--twice', 'y'], f]),
+    ...['to-fixture.ts *-solo/x', 'to-fixture.ts *-solo/z', 'docker *-solo/x/server *', 'docker *-solo/z/server *'].map((f): [string[], string] => [['--solo', 'x', 'y', 'z'], f]),
+  ])('%j の「%s」が失敗したら、最後まで撮ってから、終了コード 1', (args, fails) => {
+    const r = runSh(args, fails)
+    expect([r.status, r.plans], r.out).toEqual([1, runSh(args).plans])
+  })
+  it('EULA への同意が無ければ、何もせずに終了コード 2', () => {
+    expect(runSh(['x'], '', sh)).toMatchObject({ status: 2, plans: [] })
+    expect(existsSync(join(dir, 'repo', 'tools', 'gt-oracle', 'work'))).toBe(false)
+  })
+  it('--twice と --solo は一緒に使えず、知らない引数では撮らない', () => {
+    for (const args of [['--twice', '--solo', 'x'], ['--solo', '--twice', 'x'], ['--sole', 'x']]) expect(runSh(args), args.join(' ')).toMatchObject({ status: 1, plans: [] })
+  })
 })
 
 // 画面からの入口 (main) を、子プロセスとして呼ぶ。引数の取り違えは、関数を呼ぶ試験では見えない
@@ -424,6 +476,9 @@ describe('予約の列の字', () => {
 
 describe('列の崩れ', () => {
   const messages = (issues: { tick: number; message: string }[]) => issues.map(i => `${i.tick}: ${i.message}`)
+  it('値の上限 (残り遅延は 2^31 − 1、番号は 2^53 − 1) は崩れではない', () => {
+    expect(columnIssues([{ tick: 2, entries: [entry(Number.MAX_SAFE_INTEGER, { delay: 2 ** 31 - 1 })] }])).toEqual([])
+  })
   it('同じ位置でも、block と fluid・名前の違う物は別の予約', () => {
     expect(columnIssues([{ tick: 2, entries: [entry(0, { block: 'water' }), fluid(1, 'water')] }])).toEqual([])
     expect(columnIssues([{ tick: 2, entries: [fluid(0, 'water'), fluid(1, 'flowing_water')] }])).toEqual([])
@@ -475,10 +530,16 @@ describe('結果の予約の列が正解として使えるか (queueProblems)', 
       (_r, at) => { at(-1).queue = [entry(341, { block: 'minecraft:redstone_lamp', delay: 3 })] }],
     ['読んでいない所に、tick -1 の予約が残る', /tick -1 の列が空でない .*: 全体で 2 件・読んだ物 なし$/, (_r, at) => { at(-1).levelTicks = 2 }],
     ['全体の件数が読んだ件数より多い', /ディメンション全体の予約の件数が、読んだ件数と違う \(最初は tick 3: 全体 1・読んだ 0\)$/, (_r, at) => { at(3).levelTicks = 1; at(4).levelTicks = 1 }],
+    ['全体の件数が読んだ件数より少ない', /ディメンション全体の予約の件数が、読んだ件数と違う \(最初は tick 12: 全体 0・読んだ 1\)$/, (_r, at) => { at(12).levelTicks = 0 }],
     ['展開していない予約がある', /展開していない予約がある \(最初は tick 7: 2 件\)$/, (_r, at) => { at(7).packedTicks = 2 }],
     ['範囲の上限の外の予約', /範囲の外の予約がある \(最初は tick 10: 9,1,0 の block minecraft:redstone_lamp \(残り 4\)\)$/,
       (_r, at) => { for (const t of [10, 11, 12, 13]) at(t).queue![0].pos = [9, 1, 0] }],
     ['範囲の下限の外の予約', /範囲の外の予約がある \(最初は tick 10: 4,-1,0 /, (_r, at) => { for (const t of [10, 11, 12, 13]) at(t).queue![0].pos = [4, -1, 0] }],
+    ...([0, 1, 2] as const).flatMap(axis => ([['下限', 'from', -1], ['上限', 'to', 1]] as const).map(([what, end, step]): [string, RegExp, Parameters<typeof problems>[0]] => {
+      const pos: [number, number, number] = [...def.region.from]
+      pos[axis] = def.region[end][axis] + step
+      return [`${'xyz'[axis]} の${what}の 1 つ外の予約`, new RegExp(`範囲の外の予約がある \\(最初は tick 10: ${pos.join(',')} `), (_r, at) => { for (const t of [10, 11, 12, 13]) at(t).queue![0].pos = pos }]
+    })),
     ['鍵が重なる', /予約の列が崩れている \(tick 13\): 4,1,0 の block redstone_lamp の予約が 2 つある$/,
       (_r, at) => { at(13).queue!.push({ ...at(13).queue![0], order: 342 }); at(13).levelTicks = 2 }],
     ['番号が重なる', /予約の列が崩れている \(tick 13\): 0,1,0 の block redstone_lamp の番号 0 が重なる$/,
@@ -487,10 +548,16 @@ describe('結果の予約の列が正解として使えるか (queueProblems)', 
     ['残り遅延が 32 ビットを超える', /残り遅延が 2147483648/, (_r, at) => { at(13).queue![0].delay = 2 ** 31 }],
     ['優先度が 4', /優先度が 4/, (_r, at) => { at(13).queue![0].priority = 4 }],
     ['番号が基準より小さい', /番号が -1/, (_r, at) => { at(13).queue![0].order = 340 }],
+    ['tick -1 が無い', /tick -1 の列が空でない .*: 全体で - 件・読んだ物 なし$/, r => { r.ticks.shift() }],
+    ['優先度が整数でない', /優先度が 0\.5 \(-3〜3 のはず\)/, (_r, at) => { at(13).queue![0].priority = 0.5 }],
+    ['番号が整数でない', /番号が 0\.5 \(0 以上の整数のはず\)/, (_r, at) => { at(13).queue![0].order = 341.5 }],
     ['番号が 2^53 以上', /番号が 90071992547\d+ \(0 以上の整数のはず\)/, (_r, at) => { at(13).queue![0].order = 2 ** 53 + 1000 }],
     ['種類の名前が読めない', /予約の列を写せない: .*Block\{minecraft:redstone_lamp\}/, (_r, at) => { at(13).queue![0].block = 'Block{minecraft:redstone_lamp}' }],
+    ['最後の tick だけ続きが切れる', /予約の列が崩れている \(tick 18\): .*続いていない$/,
+      (r, at) => { at(17).queue = [entry(350, { block: 'minecraft:redstone_lamp' })]; at(17).levelTicks = 1; r.counterEnd = 360 }],
     ['続き方が崩れる', /予約の列が崩れている \(tick 12\): .*続いていない \(ほか 1 件\)$/, (_r, at) => { at(12).queue = []; at(12).levelTicks = 0 }],
     ['最初の予約の前に番号を使った物がある', /背後で予約順の番号を使う物がある \(カウンターは 339 から 355・最初の予約の番号は 341\)$/, r => { r.counterStart = 339 }],
+    ['最初の予約の番号が、1 回目の読みより小さい', /背後で予約順の番号を使う物がある \(カウンターは 341 から 355・最初の予約の番号は 341\)$/, r => { r.counterStart = 341 }],
     ['予約が無いのに番号が進んだ', /背後で予約順の番号を使う物がある \(カウンターは 340 から 355・最初の予約の番号は なし\)$/, r => { empty(r) }],
   ])('%s', (_what, message, f) => {
     const out = problems(f)
@@ -568,6 +635,9 @@ describe('2 回の結果を比べる', () => {
     const [x, y] = [entry(0), entry(1, { pos: [0, 0, 0] })]
     expect(firstQueueDiff([{ tick: 1, entries: [x, y] }], [{ tick: 1, entries: [y, x] }])).toBeNull()
     expect(firstQueueDiff([], [{ tick: 1, entries: [x] }])).toMatchObject({ tick: 1, a: 'なし' })
+    // 出すのは、最初の tick の、鍵の順で最初の物 (どちらの列にあっても)
+    expect(firstQueueDiff([{ tick: 5, entries: [x] }], [{ tick: 2, entries: [x] }])).toMatchObject({ tick: 2 })
+    expect(firstQueueDiff([{ tick: 1, entries: [x, y] }], [])).toMatchObject({ key: '0,0,0 の block redstone_lamp' })
     expect(firstQueueDiff([{ tick: 1, entries: [x] }], [{ tick: 1, entries: [{ ...x, order: 1 }] }])).toMatchObject({ a: '残り 4・優先度 0・番号 0', b: '残り 4・優先度 0・番号 1' })
   })
 })
