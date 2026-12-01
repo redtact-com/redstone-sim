@@ -1,0 +1,4 @@
+# 26.3 の fixture と仕分けの表 (#449) は、試験が 1 字まで比べ、redstone-engine が blob で突き合わせる。
+# core.autocrlf で CRLF に替わると合わなくなるので、LF に固定する
+conformance/*/*.json text eol=lf
+conformance/*/README.md text eol=lf

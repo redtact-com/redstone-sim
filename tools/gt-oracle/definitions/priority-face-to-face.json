@@ -1,0 +1,36 @@
+{
+  "name": "priority-face-to-face",
+  "description": "向かい合わせのダイオードへ出すリピーターは -3 にならない",
+  "mcVersion": "26.3",
+  "ticks": 64,
+  "region": {"from": [-13, 0, 14], "to": [-11, 1, 19]},
+  "blocks": [
+    {"pos": [-13, 0, 14], "block": "stone"},
+    {"pos": [-13, 0, 15], "block": "stone"},
+    {"pos": [-13, 0, 16], "block": "stone"},
+    {"pos": [-13, 0, 17], "block": "stone"},
+    {"pos": [-13, 0, 18], "block": "stone"},
+    {"pos": [-13, 0, 19], "block": "stone"},
+    {"pos": [-12, 0, 14], "block": "stone"},
+    {"pos": [-12, 0, 15], "block": "stone"},
+    {"pos": [-12, 0, 16], "block": "stone"},
+    {"pos": [-12, 0, 17], "block": "stone"},
+    {"pos": [-12, 0, 18], "block": "stone"},
+    {"pos": [-12, 0, 19], "block": "stone"},
+    {"pos": [-11, 0, 14], "block": "stone"},
+    {"pos": [-11, 0, 15], "block": "stone"},
+    {"pos": [-11, 0, 16], "block": "stone"},
+    {"pos": [-11, 0, 17], "block": "stone"},
+    {"pos": [-11, 0, 18], "block": "stone"},
+    {"pos": [-11, 0, 19], "block": "stone"},
+    {"pos": [-12, 1, 15], "block": "lever[face=floor,facing=north,powered=false]"},
+    {"pos": [-12, 1, 16], "block": "repeater[delay=1,facing=north,locked=false,powered=false]"},
+    {"pos": [-12, 1, 17], "block": "repeater[delay=1,facing=north,locked=false,powered=false]"},
+    {"pos": [-12, 1, 18], "block": "repeater[delay=1,facing=south,locked=false,powered=false]"}
+  ],
+  "inputs": [
+    {"tick": 10, "pos": [-12, 1, 15], "action": "use"},
+    {"tick": 32, "pos": [-12, 1, 15], "action": "use"},
+    {"tick": 34, "pos": [-12, 1, 15], "action": "use"}
+  ]
+}

@@ -1,0 +1,37 @@
+# 26.3 の fixture
+
+Java 版 26.3 の実機で撮った fixture の置き場です。採取系は tools/gt-oracle (docs/research/18 の O3・#449)。
+1.21.1 の fixture (packages/sim/test/fixtures) とは別の物で、どちらも残します。
+
+## 読む人へ
+
+- 形式は 1.21.1 の fixture と同じで、`startGameTime` と `generated.oracle` だけが多い。
+  - `startGameTime`: 0 以上の整数。tick t (t ≧ 0) の gameTime は `startGameTime + t` で、tick -1 は tick 0 と同じ
+  - `generated.oracle.commit`: 採取系の commit (develop の 40 桁)。採取系の範囲は tools/gt-oracle/provenance.ts の CAPTURE_PATHS
+- **同じ tick の入力は、`inputs` の並びのまま続けて入れた**。同じ tick では、コマンド (setblock・item・summon・kill) を use より先に書いてある。
+- tick の規約は tools/mc-harness/README.md と同じ (state[t] は tick t の全相の後、tick t の入力の直後)。比べているのは tick の境目の盤面だけで、tick の中の順は見ていない (R18 の O4・O5)。
+- `description` は定義の文のままで、sim やハーネスについての文は古いことがある。`skipUntil`・`skipReason` は写していない (1.21.1 の TS の事情なので)。
+- docs (読む用の Web) からはまだ引けない。`[実機 26.3: 名前]` の印は、今の生成器では 1.21.1 の置き場を引く。
+
+## 合否に使えるか
+
+| 判定 | いつ | 合否に |
+|---|---|---|
+| 同じ | 全 tick・全マスの字が 1.21.1 と同じ (材質も畳まない) | 使える |
+| 版差 | 差があり、docs/vanilla の版差で説明できる | 使える |
+| 相手なし | 1.21.1 の生成済みが無い | 使える |
+| 採取系 (1.21.1 の側) | 差があり、1.21.1 のハーネスの誤りと分かった (26.3 の値は正しい) | 使える |
+| 不明 | 差があり、まだ説明できない | **使えない** |
+| 採取系 (26.3 の側) | 26.3 のオラクルの誤りと分かった | 置かない (直して撮り直す。置くと試験が落ちる) |
+
+- 26.3 で差が出た名前は、判定によらず、1.21.1 の写しを合否に使わない。
+- expect をエンジンに合わせて書き換えない。合わない時は、エンジンか docs/vanilla のメモを疑う。
+
+## 仕分けの表
+
+- 1 行が 1 本。足し方と撮り方は tools/gt-oracle/README.md「撮ってコミットする手順」。
+- 「1.21.1 との差」は tick ごとのマスの数で、差があれば最初の tick と座標も書く。「TS の sim」は「相手なし」の行だけに当て、合わなければ「違う: 理由 (issue か docs/vanilla の節)」と書く (TS は曲げない)。どちらも試験 (tools/gt-oracle/committed.test.ts) が数え直す。
+- 今は 1 本も無い (道具と見張りだけを先に入れた。撮った物は #449 の次の PR から)。
+
+| fixture | 群 | 1.21.1 との差 | 判定 | 理由 | TS の sim |
+|---|---|---|---|---|---|

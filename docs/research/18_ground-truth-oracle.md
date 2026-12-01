@@ -429,11 +429,12 @@ Nucleation は保護されたメソッドをリフレクションで呼んで 1 
 | name・description・ticks・region・blocks・inputs | 定義から写す | 同じ定義から写す | 定義 (tools/mc-harness/fixtures) は両方で共有する |
 | mcVersion | "1.21.1" | "26.3" | — |
 | expect | 変化のあった tick の差分。書く形 (名前空間なし・プロパティキー昇順・材質を畳まない) | 同じ形 | 比べる形 (mcstate.ts の canonicalize) も同じ |
-| generated | at・mc・carpet | at・mc・carpet ("none")・oracle (採取系の名前と起動コードのコミット) | Fixture 型に oracle を任意の欄で足す |
+| generated | at・mc・carpet | at・mc・carpet ("none")・oracle (採取系の名前・採取系の commit・データの版) | Fixture 型に oracle を任意の欄で足す |
 | trustAuthored・scheduled・comparators・cooldowns | 保存データから読む | 直接読む。scheduled に予約順を足せる | 足す欄は任意。今の runner は読まない |
-| skipUntil・skipReason | 定義と生成済みで同じ | 版別に持つ | fixtures.test.ts の「定義と同じ」検査を版別に分ける |
+| skipUntil・skipReason | 定義と生成済みで同じ | 写さない | 1.21.1 の TS の事情なので (#449) |
 
 - region は今、観測範囲であると同時に掃除の範囲である (README「掃除と残骸」)。(c) では掃除をキューごと確実に行うので、範囲の外の残骸の問題 (#157・#240) は起きない。
+- 同じ tick の入力は、inputs の並びのまま続けて入れる。採取系の commit は、採取系のファイルを develop で最後に変えた 40 桁で、撮る最初に 1 回だけ決める (#449)。
 
 ### 7.2 追加する任意の欄 (案)
 
@@ -460,7 +461,7 @@ Nucleation は保護されたメソッドをリフレクションで呼んで 1 
 ### 7.4 置き場所と版
 
 - 1.21.1 の生成済み (packages/sim/test/fixtures) はそのまま残す。TS の sim は今の典拠 1.21.1 で回帰を続ける。
-- 26.3 の生成済みは、版名のフォルダに分けて置く。場所は O3 で決める。TS の sim と Rust エンジンの両方から読める所にする。
+- 26.3 の生成済みは、版名のフォルダに分けて置く。場所は conformance/26.3 に決めた (#449)。TS の sim は、1.21.1 の生成済みが無い物 (相手なし) だけ 26.3 でも見て、合わなければ表に理由を書き、TS は曲げない。
 - 定義は 1 本を共有する。版で入力を変えたいもの (例: setblock の後始末の違いに合わせる) は、版別の上書きを持たせる。
 
 ---

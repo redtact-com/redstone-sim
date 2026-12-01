@@ -2,7 +2,8 @@
 // オラクルの結果 (results/<名前>.json) を、今の fixture の形式に写す (docs/research/18 §4.1 の 5・§7)。
 //
 // 使い方: npx tsx tools/gt-oracle/to-fixture.ts --run <作業フォルダ>
-//   <作業フォルダ>/fixtures/<名前>.json に書く。**手元に出すだけで、コミットしない** (置き場は O3 で決める)
+//   <作業フォルダ>/fixtures/<名前>.json に書く。**手元で見るための物で、コミットしない**。
+//   conformance/<版>/ に置くのは place-fixture.ts で、ここが書いた物は使わず、結果と計画から作り直す
 //
 // 写し方は今のハーネスの generate.ts の後半と同じで、関数もそのまま使う:
 //   - 実機の文字列を書く形にそろえる (名前空間を外してキーを並べる。材質は畳まない)
@@ -10,11 +11,12 @@
 //   - expect: tick 0 の基準を定義の blocks にして、tick ごとの差分を並べる
 // 版と採取系 (R18 §7.1):
 //   - mcVersion と generated.mc に、jar から読んだ版 (26.3) を書く
-//   - generated.carpet は "none"。generated.oracle に採取系の名前と起動コードのコミットを書く
-//   - startGameTime (R18 §7.2) に、tick -1 を撮った時点の gameTime を書く
+//   - generated.carpet は "none"。generated.oracle に採取系の名前と採取系の commit を書く。
+//     commit と日時は run.sh が最初に決めた物 (provenance.json) を読むだけで、ここでは決めない
+//   - startGameTime (R18 §7.2) に、tick -1 を撮った時点の gameTime を書く。tick -1 と tick 0 は同じ gameTime で撮る
+//   - skipUntil・skipReason は写さない。1.21.1 の TS の事情で、26.3 の正解に関係が無い
 // ============================================================
 
-import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -22,8 +24,8 @@ import {
   buildExpect, fixtureBlocks, normalizeState, settleMismatches, type SettleMismatch,
 } from '../mc-harness/runner/generate.js'
 import type { Fixture } from '../../packages/sim/test/fixture-runner.js'
-import { gtDir } from './fetch-jar.js'
 import type { Plan, PlanFixture } from './gen-datapack.js'
+import { commitLabel, readProvenance } from './provenance.js'
 
 /** Driver.java が書く 1 tick 分 */
 export interface OracleSnapshot {
@@ -62,8 +64,8 @@ export interface OracleRunSummary {
   error?: string
 }
 
-/** 26.3 の fixture。今の Fixture に、採取系の欄と startGameTime を足したもの */
-export type OracleFixture = Omit<Fixture, 'generated'> & {
+/** 26.3 の fixture。今の Fixture の任意の欄のうち、採取系の欄と startGameTime を必ず持つもの */
+export type OracleFixture = Fixture & {
   startGameTime: number
   generated: {
     at: string
@@ -72,6 +74,13 @@ export type OracleFixture = Omit<Fixture, 'generated'> & {
     oracle: { name: string; commit: string; dataVersion: number }
   }
 }
+
+/** 定義が持ってよい欄。ここに無い欄は、黙って落とさずに止まる */
+const DEFINITION_KEYS = new Set([
+  'name', 'description', 'mcVersion', 'ticks', 'region', 'blocks', 'inputs',
+  // 写さない欄: source は計画が足した物、expect は定義の空の配列、skip は 1.21.1 の TS の事情
+  'source', 'expect', 'skipUntil', 'skipReason',
+])
 
 export interface ToFixtureResult {
   fixture: OracleFixture
@@ -97,11 +106,16 @@ export function resultToFixture(
   if (!settled) throw new Error(`${def.name}: tick -1 (settle 後) が結果に無い`)
   const settle = settleMismatches(def.blocks, settled.blocks)
   const expect = buildExpect(def.blocks, ticks, def.ticks)
-  const { source: _source, ...rest } = def
+  const unknown = Object.keys(def).filter(k => !DEFINITION_KEYS.has(k))
+  if (unknown.length > 0) throw new Error(`${def.name}: 定義に知らない欄がある: ${unknown.join('・')}`)
   const fixture: OracleFixture = {
-    ...rest,
+    name: def.name,
+    description: def.description,
     mcVersion: result.mc,
+    ticks: def.ticks,
+    region: def.region,
     blocks: fixtureBlocks(def.blocks),
+    inputs: def.inputs,
     expect,
     startGameTime: result.startGameTime,
     generated: {
@@ -114,15 +128,9 @@ export function resultToFixture(
   return { fixture, settle }
 }
 
-/** 起動コードのコミット。java/ に未コミットの変更があれば -dirty を付ける */
-export function oracleCommit(): string {
-  try {
-    const head = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: gtDir, encoding: 'utf-8' }).trim()
-    const dirty = execFileSync('git', ['status', '--porcelain', '--', 'java'], { cwd: gtDir, encoding: 'utf-8' }).trim()
-    return dirty ? `${head}-dirty` : head
-  } catch {
-    return 'unknown'
-  }
+/** fixture の JSON の字。置き場の見張りは、ファイルがこれと 1 字まで同じことを見る */
+export function fixtureText(fixture: Fixture): string {
+  return JSON.stringify(fixture, null, 2) + '\n'
 }
 
 export function readRun(runDir: string): { plan: Plan; summary: OracleRunSummary | null; results: Map<string, OracleResult> } {
@@ -149,7 +157,8 @@ function main(): void {
   if (summary?.error) console.error(`オラクル全体の失敗: ${summary.error}`)
   const outDir = join(runDir, 'fixtures')
   mkdirSync(outDir, { recursive: true })
-  const meta = { at: new Date().toISOString(), commit: oracleCommit() }
+  const provenance = readProvenance(runDir)
+  const meta = { at: provenance.at, commit: commitLabel(provenance) }
   let failed = 0
   for (const def of plan.fixtures) {
     const result = results.get(def.name)
@@ -166,7 +175,7 @@ function main(): void {
         failed++
         continue
       }
-      writeFileSync(join(outDir, `${def.name}.json`), JSON.stringify(fixture, null, 2) + '\n')
+      writeFileSync(join(outDir, `${def.name}.json`), fixtureText(fixture))
       console.log(`${def.name}: fixture を書いた (変化のあった tick: ${fixture.expect.map(e => e.tick).join(', ') || 'なし'})`)
     } catch (e) {
       console.error(e instanceof Error ? e.message : e)

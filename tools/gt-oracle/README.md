@@ -17,6 +17,7 @@ GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh --twice    # 2 回撮って、
 GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh lamp-off-delay   # 名前を指定して撮る
 ```
 
+- 撮った物を conformance/ に置くのは、下の「撮ってコミットする手順」。
 - 要る物: Docker・Node (npm ci 済み)・unzip・ネットワーク (jar の取得だけ)。Java はシステムに要らない。
 - `GT_ORACLE_ACCEPT_EULA=true` が無いと、run.sh も起動コードも何もせずに止まる (終了コード 2)。
 - 定義の名前は `tools/gt-oracle/definitions/` → `tools/mc-harness/fixtures/` の順に探す。O1 で写していない入力を持つ定義は、起動する前に止まる (下の「撮れるもの」)。
@@ -25,7 +26,7 @@ GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh lamp-off-delay   # 名前を�
 |---|---|---|
 | `GT_ORACLE_ACCEPT_EULA` | (なし) | `true` で EULA に同意したことを示す。必須 |
 | `GT_ORACLE_MC_VERSION` | `26.3` | 撮る版。jar から読んだ版がこれと違えば起動コードが止まる |
-| `GT_ORACLE_IMAGE` | `eclipse-temurin:25-jdk` | Java 25 の公開イメージ |
+| `GT_ORACLE_IMAGE` | run.sh の `DEFAULT_IMAGE` (digest で固定した `eclipse-temurin:25-jdk`) | Java 25 の公開イメージ。替えた run は conformance に置けない |
 | `GT_ORACLE_SERVER_JAR` | (なし) | 手元のサーバ jar。sha1 が合えば落とさずに写す |
 
 WSL の docker は credsStore のせいで公開イメージの pull に失敗することがある。run.sh はイメージが無いとき、空の `DOCKER_CONFIG` で取る。
@@ -34,12 +35,15 @@ WSL の docker は credsStore のせいで公開イメージの pull に失敗�
 
 | 段 | ファイル | 中身 |
 |---|---|---|
-| 1. jar | `fetch-jar.ts` | version manifest から 26.3 のサーバ jar を取り、sha1 を確かめる。bundler の本体 jar と 39 個のライブラリを、一覧の sha256 と照らして展開する |
+| 0. 出どころ | `provenance.ts` | 採取系の commit・日時・イメージを**最初に 1 回だけ**決め、run のフォルダごとに `provenance.json` に書く。後の段は読むだけ |
+| 1. jar | `fetch-jar.ts` | 26.3 のサーバ jar を、定数で持つ sha1 と照らす (無い時だけ version manifest から取る)。bundler の本体 jar と 39 個のライブラリは、jar の中の一覧の sha256 と毎回照らし、違えば展開し直す |
 | 2. データパック | `gen-datapack.ts` | pack.mcmeta (版は jar の pack_version)・test_environment (ゲームルール)・test_instance (Java のテスト関数を 1 本呼ぶ) と、撮る定義の計画 (plan.json) を作る |
 | 3. ビルド | `run.sh` | Docker の中で `javac --release 25` する。クラスパスは本体 jar とライブラリ |
 | 4. 撮る | `java/gtoracle/` | `OracleMain`: 版の検出 → ローダーの登録 (Bootstrap より前) → GameTestServer の起動。`Driver`: 毎 tick 1 回呼ばれる状態機械。`Inputs`: 入力 |
 | 5. 写す | `to-fixture.ts` | 結果の JSON を今の fixture の形式に写す。settle 照合と expect の作り方は generate.ts の関数をそのまま使う |
-| 6. 比べる | `compare.ts` | 1.21.1 の生成済み (packages/sim/test/fixtures) の expect と比べ、差を「tick・座標・期待・実際」で出す。`--same` で 2 回の結果を比べる |
+| 6. 比べる | `compare.ts` | 1.21.1 の生成済み (packages/sim/test/fixtures) と tick ごとの盤面を**畳まずに**比べ、差を「tick・座標・期待・実際」で出す。`--same` で 2 回の結果を比べる |
+| 7. 置く | `place-fixture.ts` | 2 回の結果を確かめて `conformance/<版>/` に書く (run.sh からは呼ばない) |
+| 見張り | `committed.ts` | コミットした fixture と仕分けの表を、実機なしで確かめる (CI) |
 
 1 本の fixture の中の流れ (`Driver`。1 行が 1 回の呼び出し):
 
@@ -72,7 +76,9 @@ GameTest の tick は、全ディメンションの tick と接続の tick の�
 ```
 work/jars/26.3/          server.jar・本体 jar・libs/ (39 個)・version.json・fetched.json
 work/classes/26.3/       起動コードの class
+work/runs/<日時>-provenance.json   run.sh が最初に決めた出どころ
 work/runs/<日時>-a/
+  provenance.json        同じ出どころに、起動ごとの番号 (runId) を足した物
   plan.json              撮った定義と時間の上限
   packs/gt_oracle/       データパック
   server.log             サーバのログ全部
@@ -82,13 +88,48 @@ work/runs/<日時>-a/
   compare.md             1.21.1 の expect との差
 ```
 
-26.3 の fixture は手元に出すだけで、コミットしない。置き場は O3 で決める (R18 §7.4)。
-fixture に足した欄は次のとおり。今の runner は知らない欄を無視する。
+`work/` の fixture は手元で見るための物で、コミットしない。コミットする物は `conformance/26.3/` に置く (下の手順)。
+fixture に足した欄は次のとおり。今の runner は読まない。
 
 - `mcVersion`・`generated.mc`: jar から読んだ版
 - `generated.carpet`: `none`
-- `generated.oracle`: 採取系の名前・起動コードのコミット (java/ に未コミットの変更があれば `-dirty`)・DataVersion
-- `startGameTime`: tick -1 を撮った時点の gameTime (R18 §7.2)
+- `generated.oracle`: 採取系の名前・採取系の commit・DataVersion。commit は、採取系のファイル (provenance.ts の CAPTURE_PATHS) を develop で最後に変えた 40 桁で、置けない run では後ろに `-dirty` が付く
+- `startGameTime`: 0 以上の整数。tick t (t ≧ 0) の gameTime は `startGameTime + t` で、tick -1 は tick 0 と同じ (R18 §7.2)
+
+同じ tick の入力は、`inputs` の並びのまま続けて入れる。定義では、同じ tick のコマンド (setblock・item・summon・kill) を use より先に書く
+(redstone-engine はコマンドを先に並べ替えるので、逆に書くと撮った順と違って回る。見張りが断る)。
+skipUntil・skipReason は写さない。
+
+## 撮ってコミットする手順
+
+採取系 (道具と起動コード) が develop に入ってから撮る。squash でマージして枝を消すので、枝の commit を書くと develop から辿れなくなるためである。
+
+```bash
+# 1. develop から枝を切る (採取系を直した枝では撮らない)
+git fetch origin && git switch -c <枝> origin/develop && npm ci
+
+# 2. EULA に同意したうえで、2 回撮る。置いてある物は、いつも全部を一緒に撮る (新しい名前はその後ろに足す)
+GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh --twice \
+  $(cd conformance/26.3 && ls | sed -n 's/\.json$//p') <新しい名前 ...>
+
+# 3. 置く。仕分けの表に足す行も出る (群・判定・理由は人が書く)
+npx tsx tools/gt-oracle/place-fixture.ts \
+  --run tools/gt-oracle/work/runs/<日時>-a --same tools/gt-oracle/work/runs/<日時>-b
+
+# 4. 表の行を conformance/26.3/README.md に足し、試験を通して、conformance/26.3/ だけをコミットする
+npx vitest run tools/gt-oracle tools/repo-size.test.ts tools/ip-hygiene.test.ts
+```
+
+- 置く道具は、次のどれかなら**何も書かずに**止まる (終了コード 1)。
+  - 2 つの run が別の起動でない・計画 (定義) が違う・今の定義と違う・2 回の結果が違う・失敗がある
+  - 入力の数か並びが定義と違う・gameTime が 1 ずつ続かない・use が Success でない (正しい物は USE_RESULTS に名指しする)
+  - 結果の字と、blocks に expect を積んだ盤面が、畳まずに全マス同じでない (expect は材質を畳んで差を取るので、石 → 白い羊毛のような替わりは expect に載らない)
+  - 採取系の中身が origin/develop と違う・撮った時と今で違う・作業ツリーに未コミットの変更がある (conformance/26.3 を除く。.gitignore に当たる定義と java も数える)・浅い clone・@redstone/sim が別の checkout を指す・イメージを替えた
+  - 置いてある物を 1 本でも撮っていない・置いてある物と違う (確かめたうえで上書きする時だけ `--replace`)
+- **撮り直しの確かめ**は `--check`。何も書かず、同じなら終了コード 0、違えば差を出して 1。
+- 撮り直しても同じなら、ファイルを書き換えない。比べないのは、毎回変わる `generated.at`・`startGameTime` と、採取系を変えた時だけ変わる `generated.oracle.commit` である。
+- **description だけを直した時**は、撮らずに `npx tsx tools/gt-oracle/place-fixture.ts --sync-text` で定義に合わせる (EULA も Docker も要らない)。定義の description を 1 字でも変えると見張りが落ちるので、この動きを同じ PR に入れる。
+- EULA の印を付けて撮るのは、同意した人の手元だけである。CI は、コミットした物を見張るだけで、jar も取らない。
 
 ## 落とし穴と対処
 
@@ -144,7 +185,7 @@ R18 §4.5 の表のうち O1 に要る物と、動かして見つけた物。
 ## 残した物 (R18 §6.2)
 
 - O2: 入力の残り (step・container・tp・lectern)、レバーとボタンの setblock の後始末、定義 134 本を最後まで走らせる
-- O3: 26.3 の fixture の置き場と、1.21.1 との差の仕分け
+- O3 の残り: 撮った物を conformance/26.3 に置く (置き場・道具・見張りは入った。#449)
 - O4: 予約のキュー (優先度・予約順)・コンパレーターの出力・クールダウンの記録と注入
 - O5: tick 内の順 (ブロックイベント・近隣更新)
-- Fixture 型 (packages/sim) に `generated.oracle` と `startGameTime` を任意の欄として足すこと。今は to-fixture.ts の型だけに書いている
+- 読む用の Web (tools/docs-index) は版を見ない。`[実機 26.3: 名前]` も 1.21.1 の置き場を引くので、docs からは conformance/26.3 をまだ引けない
