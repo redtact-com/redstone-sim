@@ -16,7 +16,7 @@ import type { FixtureQueueEntry, FixtureQueueTick } from '../../packages/sim/src
 // ─── コミットした物 ─────────────────────────────────────────────────
 
 /** 置いてある本数の下限。fixture と表の行を一緒に消しても、ほかの規則は通ってしまうので数で見る。足した PR で上げる */
-const MIN_COUNT: Readonly<Record<string, number>> = { '26.3': 26 }
+const MIN_COUNT: Readonly<Record<string, number>> = { '26.3': 37 }
 
 describe('conformance に置いた 26.3 の fixture', () => {
   const versions = committedVersions(repoRoot)
