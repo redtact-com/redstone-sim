@@ -540,6 +540,32 @@ describe('見張りの規則 (予約の列で、落としてはいけない物)'
     const queue = [0, 1, 2, 3].map(t => at(t, one([0, 1, 0], { block: 'redstone_lamp' }, 4 - t)))
     expect(check({ ticks: 4, blocks, inputs, expect: expected, queue, orderTotal: 1 })).toEqual([])
   })
+  it('同じ tick に置いて壊した素子の予約は、境目の盤面に 1 度も無くても、入力にあれば落とさない', () => {
+    const blocks: Fixture['blocks'] = [{ pos: [0, 0, 0], block: 'stone' }]
+    const inputs = [
+      { tick: 2, pos: [0, 1, 0], action: 'setblock', block: 'minecraft:repeater[delay=1,facing=west]' }, { tick: 2, pos: [0, 1, 0], action: 'setblock', block: 'air' },
+    ] as Fixture['inputs']
+    const queue = [at(2, one([0, 1, 0], { block: 'repeater' }, 2)), at(3, one([0, 1, 0], { block: 'repeater' }, 1))]
+    expect(check({ ticks: 4, blocks, inputs, expect: [], queue, orderTotal: 1 })).toEqual([])
+    expect(check({ ticks: 4, blocks, inputs: [], expect: [], queue, orderTotal: 1 })).toContain('queueBoard: tick 2: 0,1,0 の block repeater の予約があるのに、そこに repeater があったことが無い')
+  })
+  it('その tick に現れた素子 (ピストンで運ばれたオブザーバーほか) の予約は落とさない', () => {
+    const blocks: Fixture['blocks'] = [{ pos: [0, 0, 0], block: 'stone' }]
+    const expected = [
+      { tick: 2, changes: [{ pos: [0, 1, 0], block: 'observer[facing=west,powered=false]' }] }, { tick: 4, changes: [{ pos: [0, 1, 0], block: 'observer[facing=west,powered=true]' }] },
+    ] as Fixture['expect']
+    const queue = [at(2, one([0, 1, 0], { block: 'observer' }, 2)), at(3, one([0, 1, 0], { block: 'observer' }, 1))]
+    expect(check({ ticks: 4, blocks, inputs: [], expect: expected, queue, orderTotal: 1 })).toEqual([])
+  })
+  it('(b) の予約は、同じ位置・同じ種類の物だけ', () => {
+    const blocks: Fixture['blocks'] = [{ pos: [0, 1, 0], block: 'redstone_lamp[lit=true]' }, { pos: [1, 1, 0], block: 'redstone_lamp[lit=true]' }]
+    const expected = [{ tick: 5, changes: [{ pos: [0, 1, 0], block: 'redstone_lamp[lit=false]' }] }] as Fixture['expect']
+    const o = (e: (delay: number) => FixtureQueueEntry) => check({ ticks: 6, blocks, inputs: [], expect: expected, queue: [1, 2, 3, 4].map(t => at(t, e(5 - t))), orderTotal: 1 })
+    expect(o(d => one([0, 1, 0], { block: 'redstone_lamp' }, d))).toEqual([])
+    const missing = ['queueBoard: tick 5: 0,1,0 の redstone_lamp の lit が true から false に変わったのに、1 つ前の列に残り 1 の予約が無い']
+    expect(o(d => one([1, 1, 0], { block: 'redstone_lamp' }, d))).toEqual(missing)
+    expect(o(d => one([0, 1, 0], { fluid: 'water' }, d))).toEqual(missing)
+  })
   it('入力の触れたマスは、(b) と (c) では見ない', () => {
     const blocks: Fixture['blocks'] = [{ pos: [0, 0, 0], block: 'stone' }, { pos: [0, 1, 0], block: 'redstone_lamp[lit=true]' }]
     const inputs = [{ tick: 2, pos: [0, 1, 0], action: 'setblock', block: 'redstone_lamp[lit=false]' }] as Fixture['inputs']
