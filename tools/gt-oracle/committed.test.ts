@@ -15,12 +15,19 @@ import { fixtureText, resultToFixture, type OracleFixture, type OracleResult } f
 
 // ─── コミットした物 ─────────────────────────────────────────────────
 
+/** 置いてある本数の下限。fixture と表の行を一緒に消しても、ほかの規則は通ってしまうので数で見る。足した PR で上げる */
+const MIN_COUNT: Readonly<Record<string, number>> = { '26.3': 26 }
+
 describe('conformance に置いた 26.3 の fixture', () => {
   const versions = committedVersions(repoRoot)
   it('置き場がある', () => {
     expect(versions).toEqual(['26.3'])
   })
   for (const v of versions) {
+    it(`${v}: 本数が下限より減っていない`, () => {
+      expect(MIN_COUNT[v], '下限が決まっていない版').toBeGreaterThan(0)
+      expect(loadCommitted(repoRoot, v).files.size).toBeGreaterThanOrEqual(MIN_COUNT[v])
+    })
     it(`${v}: 見張りの規則を全部通る`, () => {
       const problems = checkCommitted(loadCommitted(repoRoot, v))
       expect(problems, problems.map(p => `[${p.rule}] ${p.at}: ${p.message}`).join('\n')).toEqual([])
