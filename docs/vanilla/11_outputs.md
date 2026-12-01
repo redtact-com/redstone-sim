@@ -402,7 +402,7 @@
 
 **onPlace (CopperBulbBlock#onPlace)**: 前の状態が別ブロックのときだけ checkAndFlip を呼ぶ。ブロックが変わる場面はすべて含む:
 
-1. 設置 (プレイヤー・/setblock・ピストンの着地)。CopperBulbBlock も WeatheringCopperBulbBlock も getStateForPlacement を上書きしないので、プレイヤーが置く状態はいつも既定 (lit=false・powered=false。Block#getStateForPlacement の既定) である。setPlacedBy も canSurvive も上書きしない。受電を読むのは書いた後の設置フックで、置く前に読むランプ (§4.1) とは順が逆である。受電した位置に置くと、設置フックが内側でフラグ 3 の書き込みをするので、外側の設置の書き込み (フラグ 11) は、読み直した状態が書いた状態と違い、NC・形状更新・CU を出さない (→ 04 §4.1 の手順 5。ダストの 06 §4.14 の落とし穴と同じ形)。周りに届くのは、内側の書き込みの NC (送り元は銅の電球)・形状更新・CU である。受電した位置に置くと、その場で立ち上がりとして置いた状態の lit を反転する (既定の lit=false なら true になる)。押された電球は押される前の lit・powered を持ったまま着地するので、無受電の位置から受電した位置へ押し込むと lit が反転し、受電した位置から押し出すと powered だけ落ちる。
+1. 設置 (プレイヤー・/setblock・ピストンの着地)。CopperBulbBlock も WeatheringCopperBulbBlock も getStateForPlacement を上書きしないので、プレイヤーが置く状態はいつも既定 (lit=false・powered=false。Block#getStateForPlacement の既定) である。setPlacedBy も canSurvive も上書きしない。受電を読むのは書いた後の設置フックで、置く前に読むランプ (§4.1) とは順が逆である。受電した位置に置くと、設置フックがその場で立ち上がりとして、置いた状態の lit を反転し、powered を真にして書く (既定の lit=false なら lit=true・powered=true になる)。この内側の書き込み (フラグ 3) で状態が変わるので、外側の設置の書き込み (フラグ 11) は、読み直した状態が書いた状態と違い、NC・形状更新・CU を出さない (→ 04 §4.1 の手順 5。ダストの 06 §4.14 の落とし穴と同じ形)。周りに届くのは、内側の書き込みの NC (送り元は銅の電球)・形状更新・CU である。押された電球は押される前の lit・powered を持ったまま着地するので、無受電の位置から受電した位置へ押し込むと lit が反転し、受電した位置から押し出すと powered だけ落ちる。
 2. 酸化 (WeatheringCopperBulbBlock#randomTick → ChangeOverTimeBlock#changeOverTime が flag 3 で次の段階へ書く)・蝋引き (HoneycombItem の flag 11)・斧での削り。lit と powered は引き継ぐので、普通は何も起きない。ただし powered が実際の受電とずれていれば (strict の /setblock で置いた等)、この書き込みでずれが解消され、立ち上がりなら lit が反転する。
 3. 同じ電球の上書き (/setblock で lit だけ変えるなど) では checkAndFlip を呼ばない。
 
