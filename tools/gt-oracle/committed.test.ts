@@ -592,7 +592,7 @@ describe('見張りの規則 (予約の列で、落としてはいけない物)'
     const inputs = [
       { tick: 2, pos: [0, 1, 0], action: 'setblock', block: 'minecraft:repeater[delay=1,facing=west]' }, { tick: 2, pos: [0, 1, 0], action: 'setblock', block: 'air' },
     ] as Fixture['inputs']
-    const queue = [at(2, one([0, 1, 0], { block: 'repeater' }, 2)), at(3, one([0, 1, 0], { block: 'repeater' }, 1))]
+    const queue = [2, 3].map(t => at(t, { ...one([0, 1, 0], { block: 'repeater' }, 4 - t), priority: -1 }))
     expect(check({ ticks: 4, blocks, inputs, expect: [], queue, orderTotal: 1 })).toEqual([])
     expect(check({ ticks: 4, blocks, inputs: [], expect: [], queue, orderTotal: 1 })).toContain('queueBoard: tick 2: 0,1,0 の block repeater の予約があるのに、そこに repeater があったことが無い')
   })
@@ -644,7 +644,7 @@ describe('見張りの規則 (予約の列で、落としてはいけない物)'
       const o = (start: number, length: number) => ({
         ticks: start + length + 1, blocks: [{ pos: [0, 1, 0], block: from }] as Fixture['blocks'], inputs: [],
         expect: [{ tick: start + length, changes: [{ pos: [0, 1, 0], block: to }] }] as Fixture['expect'],
-        queue: Array.from({ length }, (_, i) => at(start + i, one([0, 1, 0], { block }, length - i))), orderTotal: 1,
+        queue: Array.from({ length }, (_, i) => at(start + i, { ...one([0, 1, 0], { block }, length - i), priority: block === 'repeater' ? -1 : 0 })), orderTotal: 1,
       })
       expect(check(o(1, d))).toEqual([])
       expect(check(o(1, d + 1))).toEqual([`queueBoard: tick 1: 0,1,0 の block ${block} が残り ${d + 1} で現れた (${delays.join(' か ')} のはず)`])
