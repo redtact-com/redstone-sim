@@ -188,6 +188,15 @@ describe('形の検査 (起動の前)', () => {
     const got = unsupported({ ...handDef, inputs: defWith(k, f) })
     expect(got.filter(m => message.test(m)), got.join(' / ') || '(何も出ない)').toHaveLength(1)
   })
+  it.each([
+    ['down', [2, 0, 1]], ['up', [2, 2, 1]], ['north', [2, 1, 0]], ['south', [2, 1, 2]], ['west', [1, 1, 1]], ['east', [3, 1, 1]],
+  ])('押す面 %s の先は、その 1 マスだけ', (face, next) => {
+    const at = (pos: readonly number[]) => handProblems({ ...handDef, inputs: defWith(RB, i => { i.pos = pos; i.hand.on = [2, 1, 1]; i.hand.face = face }) })
+    expect(at(next as number[])).toEqual([])
+    for (const other of [[2, 0, 1], [2, 2, 1], [2, 1, 0], [2, 1, 2], [1, 1, 1], [3, 1, 1]]) {
+      if (other.join() !== String(next)) expect(at(other), other.join()).toHaveLength(1)
+    }
+  })
   it('置き換え可能なマスを押す形 (pos = on) は通る', () => {
     expect(handProblems({ ...handDef, inputs: defWith(RB, i => { i.hand.on = [1, 1, 1] }) })).toEqual([])
   })
