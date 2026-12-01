@@ -15,12 +15,14 @@ docs/research/18 (以下 R18) の案 (c) の土台 (§6.2 の O1) である。
 GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh            # 縦切りの 2 本を撮る
 GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh --twice    # 2 回撮って、結果が一致するかも見る
 GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh lamp-off-delay   # 名前を指定して撮る
+GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh --dir tools/gt-oracle/work/x   # そのフォルダの定義を全部撮る (置けない)
 ```
 
 - 撮った物を conformance/ に置くのは、下の「撮ってコミットする手順」。
 - 要る物: Docker・Node (npm ci 済み)・unzip・ネットワーク (jar の取得だけ)。Java はシステムに要らない。
 - `GT_ORACLE_ACCEPT_EULA=true` が無いと、run.sh も起動コードも何もせずに止まる (終了コード 2)。
 - 定義の名前は `tools/gt-oracle/definitions/` → `tools/mc-harness/fixtures/` の順に探す。O1 で写していない入力を持つ定義は、起動する前に止まる (下の「撮れるもの」)。
+- `--dir <フォルダ>` は、リポに置かない定義 (乱数など) を撮るための物で、そのフォルダの定義だけを使う (リポの定義は探さない)。出どころに「--dir で撮った」が残り、conformance には置けない。
 
 | 環境変数 | 既定 | 中身 |
 |---|---|---|
@@ -41,6 +43,7 @@ WSL の docker は credsStore のせいで公開イメージの pull に失敗�
 | 3. ビルド | `run.sh` | Docker の中で `javac --release 25` する。クラスパスは本体 jar とライブラリ |
 | 4. 撮る | `java/gtoracle/` | `OracleMain`: 版の検出 → ローダーの登録 (Bootstrap より前) → GameTestServer の起動。`Driver`: 毎 tick 1 回呼ばれる状態機械。`Inputs`: 入力 |
 | 5. 写す | `to-fixture.ts` | 結果の JSON を今の fixture の形式に写す。settle 照合と expect の作り方は generate.ts の関数をそのまま使う |
+| 置く・壊す | `hand.ts` | 置く・壊すの定義の形の検査・記録と期待の照らし・engine へ写す形 (撮る側の欄を外す)。2・5・7 と見張りが呼ぶ |
 | 6. 比べる | `compare.ts` | 1.21.1 の生成済み (packages/sim/test/fixtures) と tick ごとの盤面を**畳まずに**比べ、差を「tick・座標・期待・実際」で出す。`--same` で 2 回の結果を比べる |
 | 7. 置く | `place-fixture.ts` | 2 回の結果を確かめて `conformance/<版>/` に書く (run.sh からは呼ばない) |
 | 見張り | `committed.ts` | コミットした fixture と仕分けの表を、実機なしで確かめる (CI) |
@@ -67,9 +70,41 @@ GameTest の tick は、全ディメンションの tick と接続の tick の�
 |---|---|
 | ブロック状態 | 範囲を毎 tick 読む。空気は持たない |
 | `use` | 偽の ServerPlayer (GameTestHelper.makeMockServerPlayer。世界には入れない) から、ServerPlayerGameMode.useItemOn を呼ぶ。当たりはブロックの中心・上の面、手は空 (R18 §4.4)。結果の種類 (Success・Pass など) を記録する。狙いを外さないので、何も起きなくても失敗にしない (素手の鉄のドアは Pass が正しい) |
+| `place`・`break` | プレイヤーの設置と破壊 (docs/vanilla の 04 §4.13・§4.14)。下の「置く・壊すの定義」 |
 | `setblock`・`summon`・`kill`・`item` | 今のハーネスと同じコマンドの文字列を、Commands.performPrefixedCommand で実行する。失敗したら失敗にする |
 | コンテナの中身 (`items`) | /item replace で入れる (今と同じ) |
 | まだ写していない (起動前に止める) | `step`・`container`・`tp`・`lectern`、書見台の本、レバーとボタンの `setblock` (今のハーネスは支えブロックの隣にも更新を足している #290。写し方は O2)、`trustAuthored` と見えない状態の注入 (O4) |
+
+## 置く・壊すの定義
+
+定義の `inputs` は、置く・壊すに、撮る側だけの欄 `hand` を持つ。fixture には `hand` を外した残りだけを書く (#458)。
+
+```json
+{"tick": 0, "pos": [3, 1, 3], "action": "place", "block": "repeater[delay=1,facing=west,locked=false,powered=false]",
+ "hand": {"on": [3, 0, 3], "face": "up", "item": "repeater", "yaw": -90}}
+{"tick": 0, "pos": [3, 2, 3], "action": "place", "hand": {"on": [3, 1, 3], "face": "up", "item": "redstone", "sneak": true, "result": "Fail"}}
+{"tick": 2, "pos": [2, 1, 3], "action": "break"}
+{"tick": 4, "pos": [6, 1, 6], "action": "break", "hand": {"before": "air"}}
+```
+
+| 欄 | 既定 | 中身 |
+|---|---|---|
+| `pos` (place) | 必須 | 置いた先のマス (期待)。`on` か、`on` の面の先 |
+| `block` (place) | 断られる時だけ無し | 置いた直後に読み直した状態 (期待)。書いたプロパティだけを照らす。置き場に入れる物は全部書く |
+| `hand.on`・`hand.face`・`hand.item` | 必須 | 押すマス・押す面 (6 方向の名前)・利き手のアイテム (名前空間なし・1 個。成分は付けられない) |
+| `hand.hit` | 面の中心 | 当たりの点 (押すマスの中の位置。0〜1 の数 3 つ) |
+| `hand.yaw`・`hand.pitch` | 0・0 | 体と頭の向き。0 = 南・90 = 西・180 = 北・-90 = 東 |
+| `hand.sneak` | false | しゃがむか。押すマスが「使う」に反応する物 (レバー・リピーター・十字のダストほか) なら要る |
+| `hand.result` (place) | Success | 期待する戻りの種類。Success・Fail・Pass・any (any は手元だけ) |
+| `hand.before` (break) | 空気でないこと | 壊す前の状態 (期待)。空気を壊すなら `air` と書く。any は手元だけ |
+| `hand.mode` (break) | creative | 壊す人のモード。survival は手元の調べだけ (掘り終わりの瞬間だけを通る) |
+
+- 置くのは、use と同じ入口を、ブロックのアイテムを持たせた別の偽プレイヤー (サバイバル) から呼ぶ。壊すのは、破壊の入口を直に呼ぶ (手は空)。
+  体と頭の向きとしゃがみは毎回入れ、手としゃがみは終わったら戻す。
+- 記録と期待が違えば、写さずに失敗にする (`inputMismatch`)。戻りの Success だけでは、押したブロックの「使う」が先に効いた時・手の物を取り込んだ時と分けられないので、手が空になったことと、置いた先が変わったことも見る。
+- 形の誤りは、起動する前に止まる (`handProblems`。place か break を持つ定義の `inputs` は tick の昇順)。
+- 撮れない物: 看板 (編集の画面を開くのに接続が要る)・足場・睡蓮と蛙の卵・粉雪のバケツ・置いた瞬間に別の物になる物 (電源の隣の TNT ほか)。
+- 断られた place は fixture に書かない。断られても予約か乱数が残る物 (サンゴブロック・伸びる植物の先端・dirt_path。04 §4.15) は、この形では写せないので、断られる期待の定義を置き場に入れられない。
 
 ## 出力 (どれも `tools/gt-oracle/work/` の下。コミットしない)
 
@@ -96,7 +131,7 @@ fixture に足した欄は次のとおり。今の runner は読まない。
 - `generated.oracle`: 採取系の名前・採取系の commit・DataVersion。commit は、採取系のファイル (provenance.ts の CAPTURE_PATHS) を develop で最後に変えた 40 桁で、置けない run では後ろに `-dirty` が付く
 - `startGameTime`: 0 以上の整数。tick t (t ≧ 0) の gameTime は `startGameTime + t` で、tick -1 は tick 0 と同じ (R18 §7.2)
 
-同じ tick の入力は、`inputs` の並びのまま続けて入れる。定義では、同じ tick のコマンド (setblock・item・summon・kill) を use より先に書く
+同じ tick の入力は、`inputs` の並びのまま続けて入れる。定義では、同じ tick のコマンド (setblock・item・summon・kill) を use・place・break より先に書く
 (redstone-engine はコマンドを先に並べ替えるので、逆に書くと撮った順と違って回る。見張りが断る)。
 skipUntil・skipReason は写さない。
 
@@ -125,10 +160,10 @@ npx vitest run tools/gt-oracle tools/repo-size.test.ts tools/ip-hygiene.test.ts
 
 - 置く道具は、次のどれかなら**何も書かずに**止まる (終了コード 1)。
   - 2 つの run が別の起動でない・計画 (定義) が違う・今の定義と違う・2 回の結果が違う・失敗がある
-  - 入力の数か並びが定義と違う・gameTime が 1 ずつ続かない・use が Success でない (正しい物は USE_RESULTS に名指しする)
+  - 入力の数か並びが定義と違う・gameTime が 1 ずつ続かない・use が Success でない (正しい物は USE_RESULTS に名指しする)・置く・壊すの記録が期待と違う
   - 結果の字と、blocks に expect を積んだ盤面が、畳まずに全マス同じでない (expect は材質を畳んで差を取るので、石 → 白い羊毛のような替わりは expect に載らない)
-  - 採取系の中身が origin/develop と違う・撮った時と今で違う・作業ツリーに未コミットの変更がある (conformance/26.3 を除く。.gitignore に当たる定義と java も数える)・浅い clone・@redstone/sim が別の checkout を指す・イメージを替えた
-  - 見張り (`committed.ts`) の規則で落ちる (定義の blocks に同じ座標が 2 つある、など)
+  - 採取系の中身が origin/develop と違う・撮った時と今で違う・作業ツリーに未コミットの変更がある (conformance/26.3 を除く。.gitignore に当たる定義と java も数える)・浅い clone・@redstone/sim が別の checkout を指す・イメージを替えた・`--dir` で撮った
+  - 見張り (`committed.ts`) の規則で落ちる (定義の blocks に同じ座標が 2 つある・place の block が全部のプロパティでない、など)
   - 置いてある物を 1 本でも撮っていない・置いてある物と違う (確かめたうえで上書きする時だけ `--replace`)・コミットした物が手元に無い
 - **撮り直しの確かめ**は `--check`。何も書かず、同じなら終了コード 0、違えば差を出して 1。顔ぶれは、手元の置き場とコミットした物の和で見る。
 - 撮り直しても同じなら、ファイルを書き換えない。比べないのは、毎回変わる `generated.at`・`startGameTime` と、採取系を変えた時だけ変わる `generated.oracle.commit` である。
@@ -190,6 +225,7 @@ R18 §4.5 の表のうち O1 に要る物と、動かして見つけた物。
 
 - O2: 入力の残り (step・container・tp・lectern)、レバーとボタンの setblock の後始末、定義 134 本を最後まで走らせる
 - O3 の残り: 撮った物を conformance/26.3 に置く (置き場・道具・見張りは入った。#449)
+- 置く・壊すの残り: 成分を付けたアイテム (07 §8 の P-9 の delay 4)・置いた瞬間に別の物になる物・断られても副作用の残る物。rse gen の出す形から定義へ写す道具 (#458)
 - O4: 予約のキュー (優先度・予約順)・コンパレーターの出力・クールダウンの記録と注入
 - O5: tick 内の順 (ブロックイベント・近隣更新)
 - 読む用の Web (tools/docs-index) は版を見ない。`[実機 26.3: 名前]` も 1.21.1 の置き場を引くので、docs からは conformance/26.3 をまだ引けない

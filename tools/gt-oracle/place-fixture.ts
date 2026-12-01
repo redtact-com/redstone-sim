@@ -23,8 +23,9 @@ import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Fixture } from '../../packages/sim/test/fixture-runner.js'
 import { diffAgainstBaseline, diffRawBoards, diffRuns, rawBoard, rawBoards, type DiffRow } from './compare.js'
-import { checkFixture, conformanceDir, definitionMismatch, draftRow, isVisible, readBaseline, readDefinition, trackedFiles } from './committed.js'
-import { buildPlan, resolveDefinition, unsupported, type Plan, type PlanFixture } from './gen-datapack.js'
+import { checkFixture, comparable, conformanceDir, definitionMismatch, draftRow, isVisible, readBaseline, readDefinition, trackedFiles } from './committed.js'
+import { buildPlan, COMMAND_ACTIONS, resolveDefinition, unsupported, type Plan, type PlanFixture } from './gen-datapack.js'
+import { inputMismatch } from './hand.js'
 import { decideProvenance, readProvenance, repoRoot, type RunProvenance } from './provenance.js'
 import { fixtureText, readRun, resultToFixture, type OracleFixture, type OracleResult, type OracleRunSummary } from './to-fixture.js'
 
@@ -128,8 +129,9 @@ export function resultProblems(def: PlanFixture, result: OracleResult | undefine
   if (!same(got.map(i => [i.tick, i.action, i.pos]), wantInputs.map(i => [i.tick, i.action, i.pos]))) bad('入力の数か並びが、定義と違う')
   for (const i of got) {
     if (i.gameTime !== result.startGameTime + (i.tick as number)) bad(`tick ${String(i.tick)} の入力の gameTime が ${String(i.gameTime)}`)
-    if (i.action !== 'use' && (i.command as { success?: boolean } | undefined)?.success !== true) bad(`tick ${String(i.tick)} の ${String(i.action)} が成功していない`)
+    if (COMMAND_ACTIONS.has(String(i.action)) && (i.command as { success?: boolean } | undefined)?.success !== true) bad(`tick ${String(i.tick)} の ${String(i.action)} が成功していない`)
   }
+  for (const m of inputMismatch(wantInputs, got)) bad(m)
   const uses = got.filter(i => i.action === 'use').map(i => String(i.result))
   const wantUses = USE_RESULTS[def.name] ?? uses.map(() => 'Success')
   if (!same(uses, wantUses)) bad(`use の結果が ${uses.join(',')} (${wantUses.join(',')} のはず。何も起きないのが正しいなら USE_RESULTS に名指しする)`)
@@ -145,18 +147,10 @@ export function rawMismatch(fixture: Fixture, result: OracleResult): DiffRow[] {
   return diffRawBoards(result.ticks.map(t => rawBoard(t.blocks)), rawBoards(fixture))
 }
 
-/** 「比べる」欄だけにする。撮るたびに変わる欄 (日時・開始の gameTime) と、採取系を変えた時だけ変わる commit を除く */
-export function comparable(fx: Fixture): unknown {
-  const { startGameTime: _s, generated, ...rest } = fx
-  const { at: _a, oracle, ...g } = generated ?? { at: '', mc: '', carpet: '' }
-  const { commit: _c, ...o } = oracle ?? { commit: '' }
-  return { ...rest, generated: { ...g, oracle: o } }
-}
-
 /** 置いてある物と作り直した物の違い。空なら同じ */
 export function fixtureDiff(committed: Fixture, rebuilt: Fixture): string[] {
-  const a = comparable(committed) as Record<string, unknown>
-  const b = comparable(rebuilt) as Record<string, unknown>
+  const a = comparable(committed)
+  const b = comparable(rebuilt)
   if (same(a, b)) return []
   const out = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => !same(a[k], b[k])).map(k => `${k} が違う`)
   if (same(a.blocks, b.blocks) && !same(a.expect, b.expect)) {
@@ -261,7 +255,7 @@ export function placeFixtures(o: PlaceOptions): PlaceResult {
   lines.push(`${made.size} 本: ${o.check ? '' : `書いた ${toWrite.length} 本・`}同じ (書き換えない) ${made.size - toWrite.length} 本`)
   if (toWrite.length > 0) {
     lines.push('仕分けの表の行 (群・理由・判定を書いて、README.md に足す):')
-    for (const name of toWrite) lines.push(draftRow(name, made.get(name)!, readBaseline(o.root, name)))
+    for (const name of toWrite) lines.push(draftRow(name, made.get(name)!, readBaseline(o.root, name), readDefinition(o.root, name)))
   }
   return { code: 0, lines, written: toWrite }
 }

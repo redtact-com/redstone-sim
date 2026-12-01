@@ -5,6 +5,7 @@
 #   GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh [--twice] [fixture名 ...]
 #     fixture 名を省くと、縦切りの 2 本 (lever-wire-lamp・lamp-off-delay) を撮る。
 #     --twice は同じものを 2 回撮り、結果が一致するかも確かめる。
+#     --dir <フォルダ> は、そのフォルダの定義を撮る (名前を省くと全部)。リポに置かない定義のためで、conformance に置けない。
 #
 # 流れ: 採取系の commit と日時を決める (provenance.ts) → jar の取得 (fetch-jar.ts)
 #       → データパックと計画 (gen-datapack.ts) → Docker の中で javac と起動
@@ -25,7 +26,7 @@
 set -euo pipefail
 
 usage() {
-  sed -n '2,8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
@@ -44,15 +45,31 @@ IMAGE="${GT_ORACLE_IMAGE:-$DEFAULT_IMAGE}"
 
 TWICE=0
 NAMES=()
+DIR_ARGS=()
+NEXT_IS_DIR=0
 for a in "$@"; do
+  if [[ $NEXT_IS_DIR -eq 1 ]]; then
+    if [[ ! -d "$a" ]]; then
+      echo "フォルダが無い: $a" >&2
+      exit 1
+    fi
+    DIR_ARGS=(--dir "$(cd "$a" && pwd)")
+    NEXT_IS_DIR=0
+    continue
+  fi
   case "$a" in
     --twice) TWICE=1 ;;
+    --dir) NEXT_IS_DIR=1 ;;
     -h|--help) usage 0 ;;
     -*) echo "知らない引数: $a" >&2; usage 1 ;;
     *) NAMES+=("$a") ;;
   esac
 done
-if [[ ${#NAMES[@]} -eq 0 ]]; then
+if [[ $NEXT_IS_DIR -eq 1 ]]; then
+  echo "--dir の後にフォルダが無い" >&2
+  usage 1
+fi
+if [[ ${#NAMES[@]} -eq 0 && ${#DIR_ARGS[@]} -eq 0 ]]; then
   NAMES=(lever-wire-lamp lamp-off-delay)
 fi
 
@@ -70,7 +87,7 @@ if compgen -G "$GT_DIR/work/runs/$STAMP-*" >/dev/null; then
   exit 1
 fi
 mkdir -p "$GT_DIR/work/runs"
-"${TSX[@]}" "$GT_DIR/provenance.ts" decide --version "$VERSION" --image "$IMAGE" --default-image "$DEFAULT_IMAGE" --out "$PROVENANCE"
+"${TSX[@]}" "$GT_DIR/provenance.ts" decide --version "$VERSION" --image "$IMAGE" --default-image "$DEFAULT_IMAGE" ${DIR_ARGS[@]+"${DIR_ARGS[@]}"} --out "$PROVENANCE"
 
 # --- 1. jar --------------------------------------------------------------
 "${TSX[@]}" "$GT_DIR/fetch-jar.ts" --version "$VERSION"
@@ -107,10 +124,10 @@ run_once() {
   local label="$1"
   local rel="work/runs/$STAMP-$label"
   local dir="$GT_DIR/$rel"
-  echo "==> 撮る ($label): ${NAMES[*]}"
+  echo "==> 撮る ($label): ${DIR_ARGS[*]-} ${NAMES[*]-}"
   mkdir -p "$dir/server"
   "${TSX[@]}" "$GT_DIR/provenance.ts" stamp --from "$PROVENANCE" --run "$dir"
-  "${TSX[@]}" "$GT_DIR/gen-datapack.ts" --run "$dir" --version "$VERSION" "${NAMES[@]}"
+  "${TSX[@]}" "$GT_DIR/gen-datapack.ts" --run "$dir" --version "$VERSION" ${DIR_ARGS[@]+"${DIR_ARGS[@]}"} ${NAMES[@]+"${NAMES[@]}"}
   local t0 code
   t0="$(now_ms)"
   set +e

@@ -5,10 +5,11 @@ import { VERBATIM } from '../ip-hygiene-patterns.js'
 import { runFixtureOnSim, type Fixture } from '../../packages/sim/test/fixture-runner.js'
 import { diffAgainstBaseline, rawBoards } from './compare.js'
 import {
-  checkCommitted, committedVersions, diffCell, draftRow, loadCommitted, parseTable, RULES, TABLE_HEADER, MAX_BYTES,
+  checkCommitted, committedVersions, diffCell, draftRow, loadCommitted, outOfSimCell, parseTable, RULES, TABLE_HEADER, MAX_BYTES,
   type CommittedContext, type Rule,
 } from './committed.js'
 import { buildPlan, definitionsDir, resolveDefinition, type Definition } from './gen-datapack.js'
+import { handDef, handResult } from './hand-sample.js'
 import { repoRoot } from './provenance.js'
 import { fixtureText, resultToFixture, type OracleFixture, type OracleResult } from './to-fixture.js'
 
@@ -106,6 +107,37 @@ const simDiffers = (rows: readonly string[], f?: (fx: OracleFixture) => void): C
 const SIM_DIFF = '違う 24 (最初は tick 11 の -2,1,-15・印 6927e127)'
 const simRow = (cell: string) => row(1, ROWS[1].replace('一致', cell))
 
+// 置く・壊すを持つ見本 (hand-sample.ts)。定義もリポに無い
+const handFx = resultToFixture(buildPlan('26.3', [{ def: handDef, source: 'x' }]).fixtures[0], handResult(100), { at: '2026-12-01T00:00:00.000Z', commit: COMMIT }).fixture
+const HAND_SIM = '対象外 (place・break) a23a619ae6cf'
+/** 見本の fixture と定義を変えた置き場。sim を渡さなければ、変える前の要約のまま */
+function hand(f: (fx: OracleFixture & Record<string, any>) => void = () => {}, g: (def: Definition & Record<string, any>) => void = () => {}, sim = HAND_SIM): CommittedContext {
+  const fx = structuredClone(handFx)
+  const def = structuredClone(handDef)
+  f(fx)
+  g(def)
+  return {
+    ...context({ files: { 'hand-sample': fixtureText(fx) }, rows: [`| hand-sample.json | 手で組む | — | 相手なし | #458 | ${sim} |`], tracked: ['conformance/26.3/hand-sample.json'] }),
+    definition: n => (n === 'hand-sample' ? def : null),
+  }
+}
+const handOf = (def: Definition, k: number) => def.inputs[k] as Record<string, any>
+/** 相手なしの見本 (優先度) に、空気を壊す 1 行か、断られる place 1 行を足した置き場 */
+const addOne = (what: '空気を壊す' | '断られる place', sim: string): CommittedContext => {
+  const fx = structuredClone(prio)
+  const def = structuredClone(prioDef)
+  if (what === '空気を壊す') {
+    fx.inputs.push({ tick: 10, pos: [0, 1, -14], action: 'break' })
+    def.inputs.push({ tick: 10, pos: [0, 1, -14], action: 'break', hand: { before: 'air' } })
+  } else {
+    def.inputs.push({ tick: 10, pos: [-1, 1, -16], action: 'place', hand: { on: [-1, 0, -16], face: 'up', item: 'stone', result: 'Fail' } })
+  }
+  return {
+    ...context({ files: { 'priority-on-vs-lamp': fixtureText(fx) }, rows: [ROWS[1].replace('| 一致 |', `| ${sim} |`)] }),
+    definition: n => (n === 'priority-on-vs-lamp' ? def : null),
+  }
+}
+
 /** 何を壊すか・壊した置き場・出るはずの文。文まで見るのは、同じ規則のほかの行が代わりに落ちて、効いていない行を隠さないように */
 type Break = [what: string, ctx: () => CommittedContext, message: RegExp]
 const BREAKS: Record<Rule, Break[]> = {
@@ -140,6 +172,11 @@ const BREAKS: Record<Rule, Break[]> = {
     ['blocks の座標が 2 つ', () => edit(fx => { (fx.blocks[0] as any).pos = [0, 0] }), /^blocks の項目の型が違う/],
     ['inputs の項目が文字列', () => edit(fx => { (fx.inputs as any)[0] = 'use' }), /^inputs の項目がオブジェクトでない/],
     ['use に block', () => edit(fx => { fx.inputs[0].block = 'stone' }), /^inputs の項目 のキーが .*block/],
+    ['place に hand が残る', () => hand(fx => { (fx.inputs[0] as any).hand = handOf(handDef, 0).hand }), /^inputs の項目 のキーが .*hand/],
+    ['break に hand が残る', () => hand(fx => { (fx.inputs[4] as any).hand = { before: 'air' } }), /^inputs の項目 のキーが .*hand/],
+    ['place に block が無い', () => hand(fx => { delete fx.inputs[0].block }), /^inputs の項目 のキーが tick,pos,action /],
+    ['place の block が数', () => hand(fx => { (fx.inputs[0] as any).block = 1 }), /^place の block が文字列でない/],
+    ['break に block', () => hand(fx => { fx.inputs[4].block = 'air' }), /^inputs の項目 のキーが .*block/],
     ['inputs の tick が文字列', () => edit(fx => { (fx.inputs[0] as any).tick = '2' }), /^inputs の項目の型が違う/],
     ['expect の tick が文字列', () => edit(fx => { (fx.expect[0] as any).tick = '2' }), /^expect の tick が数でない/],
     ['expect に知らないキー', () => edit(fx => { (fx.expect[0] as any).note = 'x' }), /^expect の項目 のキーが .*note/],
@@ -176,11 +213,16 @@ const BREAKS: Record<Rule, Break[]> = {
     ['キーの順', () => edit(fx => { fx.expect[0].changes[0].block = 'lever[powered=true,face=floor,facing=north]' }), /tick 2 の 0,1,0/],
     ['blocks に空気', () => edit(fx => { fx.blocks[0].block = 'air' }), /blocks の 0,0,0 の air/],
     ['読めない字', () => edit(fx => { fx.blocks[0].block = 'Stone!' }), /Stone!/],
+    ['place の block に名前空間', () => hand(fx => { fx.inputs[0].block = 'minecraft:redstone_block' }), /tick 0 の place 1,1,1 の minecraft:/],
+    ['place の block のキーの順', () => hand(fx => { fx.inputs[2].block = 'lever[facing=north,face=floor,powered=false]' }), /tick 0 の place 4,1,1 の lever/],
+    ['place の block が空気', () => hand(fx => { fx.inputs[0].block = 'air' }), /tick 0 の place 1,1,1 の air/],
   ],
   region: [
     ['blocks が範囲の外', () => edit(fx => { fx.blocks[0].pos = [99, 0, 0] }), /^blocks の 99,0,0 が範囲の外/],
     ['blocks が範囲の下限より小さい', () => edit(fx => { fx.blocks[0].pos = [-1, 0, 0] }), /^blocks の -1,0,0 が範囲の外/],
     ['expect が範囲の外', () => edit(fx => { fx.expect[0].changes[0].pos = [0, 9, 0] }), /^tick 2 の 0,9,0 が範囲の外/],
+    ['place が範囲の外', () => hand(fx => { fx.inputs[0].pos = [1, 9, 1] }), /^inputs の 1,9,1 が範囲の外/],
+    ['break が範囲の外', () => hand(fx => { fx.inputs[4].pos = [1, 9, 1] }), /^inputs の 1,9,1 が範囲の外/],
     ['inputs が範囲の外', () => edit(fx => { fx.inputs[0].pos = [0, 9, 0] }), /^inputs の 0,9,0 が範囲の外/],
     ['blocks の重なり', () => edit(fx => { fx.blocks.push(fx.blocks[0]) }), /^blocks の 0,0,0 が 2 つある/],
     ['from が to より大きい', () => edit(fx => { fx.region = { from: fx.region.to, to: fx.region.from } }), /^region の from が to より大きい/],
@@ -199,9 +241,32 @@ const BREAKS: Record<Rule, Break[]> = {
     ['撮れない action', () => edit(fx => { fx.inputs[0].action = 'step' }), /action step は撮れない/],
     ['負の tick', () => edit(fx => { fx.inputs[0].tick = -1 }), /tick -1 の入力/],
     ['撮れない定義', () => ({ ...context(), definition: n => ({ ...resolveDefinition(n).def, trustAuthored: true }) }), /trustAuthored と見えない状態の注入/],
+    ['撮れない定義 (hand の形)', () => hand(undefined, def => { handOf(def, 0).hand.face = 'top' }), /hand\.face が 6 方向/],
+    ['撮れない定義 (範囲の外の break)', () => hand(undefined, def => { handOf(def, 5).pos = [5, 1, 1] }), /break \[5,1,1\]: pos が範囲の外/],
+    ['result が any', () => hand(undefined, def => { handOf(def, 0).hand.result = 'any' }), /result が any の定義は置けない/],
+    ['before が any', () => hand(undefined, def => { handOf(def, 5).hand = { before: 'any' } }), /before が any の定義は置けない/],
+    ['mode が survival', () => hand(undefined, def => { handOf(def, 5).hand = { mode: 'survival' } }), /mode が survival の定義は置けない/],
+    ['断られても予約が残る物', () => hand(undefined, def => { handOf(def, 2).hand.item = 'fire_coral_block' }), /断られても予約か乱数が残る物 \(fire_coral_block\)/],
+    ['壊すのが空気だけ', () => addOne('空気を壊す', '一致'), /置けた place も、空気でない物を壊す break も無い/],
   ],
-  inputOrder: [['use の後に setblock', () => edit(fx => { fx.inputs.push({ tick: 10, pos: [3, 1, 0], action: 'setblock', block: 'air' }) }), /tick 10 で/]],
+  inputOrder: [
+    ['place の後に setblock', () => hand(fx => { fx.inputs.splice(3, 0, { tick: 0, pos: [3, 1, 1], action: 'setblock', block: 'stone' }) }), /tick 0 で/],
+    ['break の後に setblock', () => hand(fx => { fx.inputs.push({ tick: 2, pos: [3, 1, 1], action: 'setblock', block: 'stone' }) }), /tick 2 で/],
+    ['use の後に setblock', () => edit(fx => { fx.inputs.push({ tick: 10, pos: [3, 1, 0], action: 'setblock', block: 'air' }) }), /tick 10 で/],
+  ],
+  placed: [
+    // 定義と fixture の両方を書き換えても、盤面と合わない (レバーは tick 0 の最後の入力)
+    ['盤面と違う block', () => hand(fx => { fx.inputs[2].block = 'lever[face=floor,facing=south,powered=false]' }, def => { def.inputs[3].block = 'lever[face=floor,facing=south,powered=false]' }), /^tick 0 の 4,1,1 の盤面は lever\[face=floor,facing=north,powered=false\]、place の block は lever\[face=floor,facing=south,/],
+    ['盤面に無い place', () => hand(fx => { fx.inputs[2].pos = [3, 1, 1] }, def => { def.inputs[3].pos = [3, 1, 1] }), /^tick 0 の 3,1,1 の盤面は air、/],
+  ],
   definition: [
+    ['place の block', () => hand(fx => { fx.inputs[1].block = 'redstone_lamp[lit=false]' }), /inputs が定義と違う/],
+    ['place の座標', () => hand(fx => { fx.inputs[1].pos = [3, 1, 1] }), /inputs が定義と違う/],
+    ['place が足りない', () => hand(fx => { fx.inputs.splice(1, 1) }), /inputs が定義と違う/],
+    ['断られた place が残る', () => hand(fx => { fx.inputs.splice(2, 0, { tick: 0, pos: [2, 1, 1], action: 'place', block: 'repeater' }) }), /inputs が定義と違う/],
+    ['place の順', () => hand(fx => { fx.inputs.splice(0, 2, fx.inputs[1], fx.inputs[0]) }), /inputs が定義と違う/],
+    ['break が足りない', () => hand(fx => { fx.inputs.splice(5, 1) }), /inputs が定義と違う/],
+    ['定義の block が一部だけ', () => hand(undefined, def => { def.inputs[3].block = 'lever[facing=north]' }), /inputs が定義と違う/],
     ['description', () => edit(fx => { fx.description += '。' }), /description が定義と違う/],
     ['ticks', () => edit(fx => { fx.ticks = 17 }), /ticks が定義と違う/],
     ['region', () => edit(fx => { fx.region.to = [9, 9, 9] }), /region が定義と違う/],
@@ -279,6 +344,17 @@ const BREAKS: Record<Rule, Break[]> = {
     ['印が違う', () => simDiffers(simRow(`${SIM_DIFF.replace('6927e127', '00000000')}: #1`)), /印 00000000\)、数え直すと .*・印 6927e127\) /],
     ['印が無い', () => simDiffers(simRow('違う 24 (最初は tick 11 の -2,1,-15): #1')), /表は 違う 24 \(最初は tick 11 の -2,1,-15\)、数え直すと /],
     ['違う理由が無い', () => simDiffers(simRow(`${SIM_DIFF}: 調べ中`)), /違う理由には/],
+    ['置く・壊すを持つ行に「一致」', () => hand(undefined, undefined, '一致'), /^表は 一致、数え直すと 対象外 \(place・break\) a23a619ae6cf$/],
+    ['置く・壊すを持つ行に「違う」', () => hand(undefined, undefined, '違う 1 (最初は tick -1 の -): #458'), /^表は 違う 1 .*、数え直すと 対象外/],
+    ['要約が無い', () => hand(undefined, undefined, '対象外 (place・break)'), /^表は 対象外 \(place・break\)、数え直すと/],
+    ['要約が違う', () => hand(undefined, undefined, '対象外 (place・break) 000000000000'), /^表は .* 000000000000、数え直すと/],
+    ['expect だけの書き換え', () => hand(fx => { fx.expect[fx.expect.length - 1].tick = 7 }), /^表は .* a23a619ae6cf、数え直すと/],
+    ['定義の hand だけの書き換え (fixture には出ない)', () => hand(undefined, def => { handOf(def, 3).hand.pitch = 31 }), /^表は .* a23a619ae6cf、数え直すと/],
+    ['定義と fixture の両方の書き換え', () => hand(fx => { fx.inputs[4].tick = 3 }, def => { def.inputs[5].tick = 3 }), /^表は .* a23a619ae6cf、数え直すと/],
+    ['データの版だけの書き換え', () => hand(fx => { fx.generated.oracle.dataVersion = 1 }), /^表は .* a23a619ae6cf、数え直すと/],
+    ['置く・壊すの無い行に「対象外」', () => context({ rows: simRow(HAND_SIM) }), /「一致」か「違う 数/],
+    ['空気を壊すだけの行に「対象外」', () => addOne('空気を壊す', HAND_SIM), /「一致」か「違う 数/],
+    ['断られる place だけの行に「対象外」', () => addOne('断られる place', HAND_SIM), /「一致」か「違う 数/],
     ['番号が理由でなく座標の所にある', () => simDiffers(simRow('違う 24 (最初は tick 11 の #1): 調べ中')), /違う理由には/],
   ],
   tracked: [
@@ -325,6 +401,29 @@ describe('見張りの規則 (見本)', () => {
       '表は 一致、数え直すと 違う 1 (最初は tick -1 の -) (実機 -・sim sim が扱えないブロック: no_such_block)',
     ])
   })
+  it('置く・壊すの見本はそのままなら全部通る', () => {
+    expect(outOfSimCell(handDef, handFx)).toBe(HAND_SIM)
+    expect(checkCommitted(hand())).toEqual([])
+    expect(handFx.expect.map(e => e.tick)).toEqual([0, 1, 2, 6])
+  })
+  it('断られる place だけを足した物は、今までどおり TS の sim に当てる', () => {
+    expect(checkCommitted(addOne('断られる place', '一致')).filter(p => p.rule !== 'tracked')).toEqual([])
+  })
+  it('要約は、description・撮った日時・gameTime・採取系の commit では変わらない', () => {
+    const fx = structuredClone(handFx)
+    fx.description = '直した文'
+    fx.startGameTime = 999
+    fx.generated.at = '2027-01-01T00:00:00.000Z'
+    fx.generated.oracle.commit = COMMIT.replace('0', 'f')
+    expect(outOfSimCell({ ...handDef, description: '直した文' }, fx)).toBe(HAND_SIM)
+  })
+  it('placed は、その tick の最後の入力だけを見る (前の place は、後の入力で変わってよい)', () => {
+    // tick 2 に石を置き、RB と空気を壊す。石は最後の入力でない
+    const add = { tick: 2, pos: [3, 1, 1] as [number, number, number], action: 'place' as const, block: 'stone' }
+    const ctx = hand(fx => { fx.inputs.splice(4, 0, add) }, def => { def.inputs.splice(5, 0, { ...add, hand: { on: [3, 0, 1], face: 'up', item: 'stone' } }) })
+    expect(messagesOf(ctx, 'placed')).toEqual([])
+    expect(messagesOf(ctx, 'definition')).toEqual([])
+  })
   it('表は CRLF でも読める', () => {
     expect(parseTable(readme(ROWS).replace(/\n/g, '\r\n')).rows).toHaveLength(2)
     expect(checkCommitted(context({ readme: readme(ROWS).replace(/\n/g, '\r\n') }))).toEqual([])
@@ -343,13 +442,16 @@ describe('見張りの規則 (見本)', () => {
 
 describe('表の行の下書き', () => {
   it('差が無ければ「同じ」、生成済みが無ければ「相手なし」', () => {
-    expect(draftRow('lamp-off-delay', lamp, baseline121)).toBe('| lamp-off-delay.json | (群) | 0 | 同じ | — | — |')
-    expect(draftRow('priority-on-vs-lamp', prio, null)).toBe('| priority-on-vs-lamp.json | (群) | — | 相手なし | (定義の出どころ #番号) | 一致 |')
+    expect(draftRow('lamp-off-delay', lamp, baseline121, null)).toBe('| lamp-off-delay.json | (群) | 0 | 同じ | — | — |')
+    expect(draftRow('priority-on-vs-lamp', prio, null, prioDef)).toBe('| priority-on-vs-lamp.json | (群) | — | 相手なし | (定義の出どころ #番号) | 一致 |')
   })
   it('TS の sim と違えば、違うマスの数・最初の tick と座標・違いの列の印まで書く', () => {
     const fx = structuredClone(prio)
     fx.expect = fx.expect.slice(0, -1)
-    expect(draftRow('priority-on-vs-lamp', fx, null)).toBe(`| priority-on-vs-lamp.json | (群) | — | 相手なし | (定義の出どころ #番号) | ${SIM_DIFF}: (理由) |`)
+    expect(draftRow('priority-on-vs-lamp', fx, null, prioDef)).toBe(`| priority-on-vs-lamp.json | (群) | — | 相手なし | (定義の出どころ #番号) | ${SIM_DIFF}: (理由) |`)
+  })
+  it('置く・壊すを持つ物は、sim に当てずに、定義と中身の要約を書く', () => {
+    expect(draftRow('hand-sample', handFx, null, handDef)).toBe(`| hand-sample.json | (群) | — | 相手なし | (定義の出どころ #番号) | ${HAND_SIM} |`)
   })
   it('差は数と、最初の tick と座標と、差の列の印で書く', () => {
     expect(diffCell([])).toBe('0')
