@@ -253,7 +253,7 @@ blocks.json の注意:
 
 1. 同じ jar と libraries をクラスパスに置いた自作の小さな Java プログラムで、SharedConstants#tryDetectVersion と Bootstrap#bootStrap を呼ぶ。
 2. BuiltInRegistries.BLOCK を順に回し、各状態について isRedstoneConductor・isSignalSource・getPistonPushReaction・getDestroySpeed・
-   hasBlockEntity・canBeReplaced・isSolid・isCollisionShapeFullBlock・isFaceSturdy (上・下)・hasAnalogOutputSignal を問い、TSV に書く。
+   hasBlockEntity・canBeReplaced・isSolid・isCollisionShapeFullBlock・isFaceSturdy (上・下)・hasAnalogOutputSignal を問い、TSV に書く。2026-12-01 に、輪郭の形 (getShape) の箱の数と外接箱・当たり判定の形が空か、の列を足した (レバーとボタンの箱。09 §3.5)。
    取得器は空のブロック取得器 (EmptyBlockGetter)、位置は原点にする。
 3. 1.21.1 は難読化されているので、tools/decompile が公式 mappings で作った再マップ済み jar を先に置く。
 4. 動的形状のブロックは「BE なし」の答えになる。シュルカーボックスは閉じた状態の答え (導体) になるので、開いた状態の扱いは別に持つ (§4.4)。
@@ -628,7 +628,7 @@ reinforced_deepslate, lodestone, nether_portal, end_portal, end_gateway, barrier
 
 - 値は 1 状態につき 6 方向 × 3 種 = **18 個**である。動的形状でないブロックは、状態のキャッシュを作る時に「空のブロック取得器・原点」で 18 個を計算して持つ。
   だから位置にも周りのブロックにも依らない。状態表の列にできる。
-- 動的形状のブロック (キャッシュを持たない) は、問われるたびにその位置で計算する。支えに効くのはシュルカーボックスである (§4.4.3)。
+- 動的形状のブロック (キャッシュを持たない) は、問われるたびにその位置で計算する。支えに効くのは、BE を読むシュルカーボックス (§4.4.3) と moving_piston (付録 A.1・E.1) である。
 - 全面が FULL の面は、CENTER と RIGID も真である。空の面は 3 種とも偽である。3 種が割れるのは、面を一部だけ覆う形 (塀・柵・板ガラスなど) だけである。
 
 **縦切りの 5 種の値** (26.3)。5 種とも getBlockSupportShape を上書きせず、動的形状でもない。

@@ -182,7 +182,7 @@ PL と TK の欄は、2026-11-28 に数え直して直した (§4.3)。
 | BaseEntityBlock | EV | 03 §1.1・§2 (triggerEvent を BE へ回す) | 記述済 |  |
 | BaseFireBlock | PL RM ENT | 12 §4.9 (置けるかの判定) | 記述済 | 延焼と TNT への着火は 11 付録 F.14 |
 | BasePressurePlateBlock | SIG SU T RM SV ENT | 09 §4.3・17 §4.4 | 記述済 |  |
-| BaseRailBlock | NC SU PL RM SV | 15 | 記述済 |  |
+| BaseRailBlock | NC SU PL RM SV | 15・04 §4.5 | 記述済 |  |
 | BaseTorchBlock | SU SV | 08 §4.1 | 記述済 | 普通のトーチの支えもここ |
 | BeaconBlock | TK USE | 対象外: 画面を開くだけ。BE は 80 gt ごとに台座を数えて効果を配る。信号・状態の書き込みは無い | 対象外 |  |
 | BeehiveBlock | AN SU TK PL RM USE EXP | 14 §4.10・12 §4.9 | 記述済 | 蜜の段のアナログ値・ハサミと瓶 |
@@ -195,8 +195,8 @@ PL と TK の欄は、2026-11-28 に数え直して直した (§4.3)。
 | BrushableBlock | SU T PL | 16 §4.17・02 §4.9 表 B | 記述済 |  |
 | BubbleColumnBlock | SU T SV ENT | 16 §4.13・17 §4.21 | 記述済 |  |
 | BuddingAmethystBlock | RT | 11 付録 F.8 (F2: 隣に芽を置き、段を進める) | 記述済 | アメジストの自動収穫の入力 |
-| ButtonBlock | SIG T RM ENT USE EXP | 09 §4.2・17 §4.6 | 記述済 |  |
-| CactusBlock | SU T RT SV ENT PATH | 11 付録 F.3 (F2: 成長)・05 付録 C.1 (F3: 1 gt の予約で壊れる) | 記述済 | 存続の予約は 02 §4.9 表 C、横の legacy solid で壊れる規則は 05 §4.7.2、成長のフラグ 260 は 04 §3.1 |
+| ButtonBlock | SIG T RM ENT USE EXP | 09 §4.2・17 §4.6・09 §3.5・§3.6 | 記述済 |  |
+| CactusBlock | SU T RT SV ENT PATH | 11 付録 F.3 (F2: 成長)・05 付録 C.1 (F3: 1 gt の予約で壊れる)・04 §4.5 | 記述済 | 存続の予約は 02 §4.9 表 C、横の legacy solid で壊れる規則は 05 §4.7.2、成長のフラグ 260 は 04 §3.1 |
 | CakeBlock | AN SU SV USE PATH | 14 §4.10 | 記述済 |  |
 | CalibratedSculkSensorBlock | SIG TK PL | 10 | 記述済 |  |
 | CampfireBlock | SU TK PL ENT USE PRJ PATH | 05 付録 B.14 (F1: 真下が干し草なら SIGNAL_FIRE)・12 §4.9・17 §4.8 | 記述済 | 点火は 12・17、形状更新の側は 05 付録 B.14 |
@@ -214,14 +214,14 @@ PL と TK の欄は、2026-11-28 に数え直して直した (§4.3)。
 | ChorusFlowerBlock | SU T RT SV PRJ | 11 付録 F.9 (F2: 成長)・05 付録 C.2 (F3: 1 gt の予約で壊れる)・17 §4.8 (投射物で壊れる) | 記述済 |  |
 | ChorusPlantBlock | SU T PL SV PATH | 05 付録 B.7 (F1: 6 方向の接続)・02 §4.9 表 C | 記述済 |  |
 | CocoaBlock | SU RT PL SV PATH | 11 付録 F.6 (F2)・05 付録 C.1 (F3: 幹の側) | 記述済 |  |
-| CommandBlock | AN NC T PL USE | 11 §4.13・02 §4.9 表 A・14 §4.10 | 記述済 | 信号の受け方・1 gt の予約・成功数の読み取りまで。コマンドの中身は対象外。01 §4.10 と 02 §4.9 表 A の参照は仕上げで 11 §4.13 へ直した |
+| CommandBlock | AN NC T PL USE | 11 §4.13・02 §4.9 表 A・14 §4.10・04 §4.8 | 記述済 | 信号の受け方・1 gt の予約・成功数の読み取りまで。コマンドの中身は対象外。01 §4.10 と 02 §4.9 表 A の参照は仕上げで 11 §4.13 へ直した |
 | ComparatorBlock | SU T EV USE | 07 | 記述済 |  |
 | ComposterBlock | AN T PL USE PATH | 14 §4.13・§4.10 | 記述済 |  |
 | ConcretePowderBlock | SU PL | 16 §4.17 | 記述済 |  |
 | ConduitBlock | SU TK PL PATH | F4 | 記述済 | BE は信号に関わらない |
 | CopperBulbBlock | AN NC PL | 11 §4.8 | 記述済 |  |
 | CopperChestBlock | SU PL | 14 §4.12 | 記述済 |  |
-| CopperGolemStatueBlock | AN SU PL RM USE PATH | 14 §4.10 | 記述済 |  |
+| CopperGolemStatueBlock | AN SU PL RM USE PATH | 14 §4.10・04 §4.8 | 記述済 |  |
 | CoralBlock | SU T PL | 02 §4.9 表 C・04 §4.15 (置く状態を決める時の乱数と予約) | 記述済 | 枯れると別ブロック |
 | CoralFanBlock | SU T PL | 02 §4.9 表 C・05 付録 C.1 (F3)・F4 | 記述済 |  |
 | CoralPlantBlock | SU T PL | 02 §4.9 表 C・05 付録 C.1 (F3)・F4 | 記述済 |  |
@@ -233,7 +233,7 @@ PL と TK の欄は、2026-11-28 に数え直して直した (§4.3)。
 | CrossCollisionBlock | PATH | 05 付録 B.1・B.4 (F1: 柵と板ガラスの親。形を作るだけ) | 記述済 |  |
 | DaylightDetectorBlock | SIG TK USE | 09 §4.9・01 §4.4 | 記述済 |  |
 | DecoratedPotBlock | AN SU PL RM USE PRJ PATH | 14 §4.10・03 | 記述済 |  |
-| DetectorRailBlock | SIG AN T PL ENT | 15 §4.10・17 §4.7 | 記述済 |  |
+| DetectorRailBlock | SIG AN T PL ENT | 15 §4.10・17 §4.7・04 §4.5・§4.8 | 記述済 |  |
 | DiodeBlock | SIG NC T PL RM SV | 07 (面の支えは 07 §3.4) | 記述済 |  |
 | DispenserBlock | AN NC T PL RM USE | 12 | 記述済 |  |
 | DoorBlock | NC SU PL RM SV USE EXP PATH | 11 §4.3 | 記述済 |  |
@@ -283,7 +283,7 @@ PL と TK の欄は、2026-11-28 に数え直して直した (§4.3)。
 | LeafLitterBlock | PL SV RP | 05 付録 C.1 (F3) | 記述済 |  |
 | LeavesBlock | SU T RT PL | 05 付録 B.15 (F1: DISTANCE の決め直し)・11 付録 F.10 (F2: 自然の落葉) | 記述済 | 予約の条件は 02 §4.9 表 C、支えにならないことは 05 §4.7.4 |
 | LecternBlock | SIG AN T PL RM USE PATH | 09 §4.6・14 §4.10 | 記述済 |  |
-| LeverBlock | SIG RM USE EXP | 09 §4.1 | 記述済 |  |
+| LeverBlock | SIG RM USE EXP | 09 §4.1・09 §3.5 | 記述済 |  |
 | LightBlock | SU USE | F4 | 記述済 | 明るさの段は回路に効かない |
 | LightningRodBlock | SIG SU T PL RM | 09 §4.8 | 記述済 |  |
 | LilyPadBlock | ENT | 05 付録 C.1 (F3: 水の上) | 記述済 | ボートで壊れる経路 (entityInside) はどのメモにも無い |
@@ -402,7 +402,7 @@ PL と TK の欄は、2026-11-28 に数え直して直した (§4.3)。
 | entity/BlockEntityTicker | T | 01 §4.7 | 記述済 | ticker の登録と実行の仕組み |
 | entity/ChestBlockEntity | EV | 03 §4.8・09 §4.5・14 | 記述済 |  |
 | entity/ConduitBlockEntity | SU | 対象外: 枠の数え直しと効果 | 対象外 |  |
-| entity/CreakingHeartBlockEntity | AN | 14 §4.10 | 記述済 |  |
+| entity/CreakingHeartBlockEntity | AN | 14 §4.10・04 §4.8 | 記述済 |  |
 | entity/DecoratedPotBlockEntity | EV | 03・14 | 記述済 |  |
 | entity/EnderChestBlockEntity | EV | 03 §4.8 | 記述済 |  |
 | entity/HopperBlockEntity | ENT | 14・12 §4.12・17 §4.9 | 記述済 |  |
@@ -416,7 +416,7 @@ PL と TK の欄は、2026-11-28 に数え直して直した (§4.3)。
 | piston/MovingPistonBlock | TK RM USE PATH | 13 §4.13 | 記述済 |  |
 | piston/PistonBaseBlock | NC EV PL PATH | 13・03 §4.5 | 記述済 |  |
 | piston/PistonHeadBlock | NC SU RM SV PATH | 13 §4.12 | 記述済 |  |
-| piston/PistonMovingBlockEntity | T | 13 §4.9・§4.10 | 記述済 |  |
+| piston/PistonMovingBlockEntity | T | 13 §4.9・§4.10・04 §4.5 | 記述済 |  |
 | state/BlockBehaviour | SIG AN NC SU IND T RT TK EV PL RM SV RP ENT USE PRJ EXP DROP PATH PUSH | 04・05 | 記述済 | フックの既定・Properties・BlockStateBase |
 
 ### 4.3 フックの欄の数え直し (PL と TK)
@@ -578,7 +578,7 @@ C.1 に無い 7 個の場所: kelp_plant・twisting_vines_plant・weeping_vines_
 | server/level/ChunkMap | 01 §4.11 | 記述済 |  |
 | server/level/DistanceManager | 01 §4.11・03 §4.4 | 記述済 |  |
 | world/level/TicketStorage | 01 §4.11 | 記述済 |  |
-| server/level/ServerPlayerGameMode | 01 §4.10・09・15 | 記述済 |  |
+| server/level/ServerPlayerGameMode | 01 §4.10・09・15・04 §4.13 | 記述済 |  |
 | server/level/ServerPlayer | 01 §4.10・17 | 記述済 |  |
 | server/network/ServerGamePacketListenerImpl | 01 §4.10 | 記述済 |  |
 | world/level/chunk/LevelChunkSection | 01 §4.5 | 記述済 | ランダム tick の数え上げ |
@@ -740,7 +740,7 @@ C.1 に無い 7 個の場所: kelp_plant・twisting_vines_plant・weeping_vines_
 | world/entity/item/FallingBlockEntity | 16 §4.16・17 §4.15 | 記述済 |  |
 | world/entity/ExperienceOrb | 17 | 記述済 |  |
 | world/entity/LightningBolt | 09 §4.8・17 §4.18 | 記述済 |  |
-| world/entity/decoration/ItemFrame | 07・17 §4.10 | 記述済 |  |
+| world/entity/decoration/ItemFrame | 07・17 §4.10・04 §4.8 | 記述済 |  |
 | world/entity/decoration/BlockAttachedEntity | 17 §4.10 | 記述済 |  |
 | world/entity/decoration/ArmorStand | 05 §4.6.5・17 | 記述済 | マーカーはピストンに押されない |
 | world/entity/projectile/Projectile | 17 §4.17 | 記述済 |  |
@@ -782,7 +782,7 @@ C.1 に無い 7 個の場所: kelp_plant・twisting_vines_plant・weeping_vines_
 | world/item/BucketItem | 16 §4.19・12 §4.7 | 記述済 |  |
 | world/item/BoneMealItem | 12 §4.9 | 記述済 | 成長の結果 (performBonemeal) は 11 付録 F.0・F.12 |
 | world/item/DoubleHighBlockItem | 11 §4.3・04 §4.13 | 記述済 |  |
-| world/item/EnderEyeItem | 14 §4.10 | 記述済 |  |
+| world/item/EnderEyeItem | 14 §4.10・04 §4.8 | 記述済 |  |
 
 ### その他
 

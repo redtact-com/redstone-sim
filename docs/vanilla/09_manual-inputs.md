@@ -35,6 +35,8 @@ NC = 近隣更新 (neighborChanged)、PP = 形状更新 (updateShape)、CU = コ
 | 投射物・雷 | TargetBlock / LightningRodBlock / WeatheringLightningRodBlock / RodBlock / LightningBolt | 命中強度・持続・落雷点 |
 | 時間・音楽 | DaylightDetectorBlock / DaylightDetectorBlockEntity / JukeboxBlock / JukeboxBlockEntity / JukeboxSongPlayer / JukeboxSong / JukeboxPlayable | 更新周期・演奏中の信号・円盤の値 |
 | 性質 | BlockSetType / Blocks (登録値) / PushReaction | 持続 gt・矢・感知の種類 |
+| 形 | Shapes (rotateAttachFace・rotateHorizontal) / Block (boxZ・cube) / ClipContext / BlockGetter#clip / Cushion / Item#getPlayerPOVHitResult | ボタンとレバーの箱と、輪郭の形を引く所 (§3.5) |
+| 使うの答え | InteractionResult / ServerPlayerGameMode#useItemOn / ServerGamePacketListenerImpl (handleUseItemOn・handleUseItem) | 行動を消費したか・設置へ進むか (§4.2) |
 | 呼び出し元 | Entity#checkInsideBlocks / EntitySelector / AbstractArrow / CopperGolemAi / ServerExplosion#canTriggerBlocks / ServerLevel#findLightningRod / SetBlockCommand / LevelChunk#setBlockState | いつ・何を問い合わせるか |
 | データ | data の jukebox_song / timeline の day / dimension_type | 円盤の値と長さ・空の明るさ |
 
@@ -200,7 +202,7 @@ LivingEntity#aiStep) で起きる。モブ・アイテム・矢はエンティ�
 |---|---|---|
 | ボタン (未押下) | 6 × 4 の面、支えから厚さ 2 px (壁 north 向きなら x 5〜11・y 6〜10・z 14〜16。ほかの向きは下の表) | 矢を探す (entityInside から) |
 | ボタン (押下中) | 同じ面で厚さ 1 px (z 15〜16) | 矢を探す (予約 tick から) |
-| レバー | 6 × 8 の面、支えから厚さ 6 px (壁 north 向きなら x 5〜11・y 4〜12・z 10〜16。ほかの向きは下の表)。powered で変わらない | 挙動の判定には使わない (視線の当たりだけ) |
+| レバー | 6 × 8 の面、支えから厚さ 6 px (壁 north 向きなら x 5〜11・y 4〜12・z 10〜16。ほかの向きは下の表)。powered で変わらない | 回路の挙動 (信号・取り付け・更新) には使わない (視線の当たりほか。下の項) |
 | 感圧板 (全種) | TOUCH_AABB: x・z 1〜15、y 0〜4 (押下の見た目に関係なく同じ) | エンティティを数える |
 | 紐 (attached) | 全面、y 1〜2.5 | entityInside の当たりと tick の探索 |
 | 紐 (未 attached) | 全面、y 0〜8 | 同上 |
@@ -208,7 +210,7 @@ LivingEntity#aiStep) で起きる。モブ・アイテム・矢はエンティ�
 
 [26.3 読解: ButtonBlock#makeShapes / BasePressurePlateBlock.TOUCH_AABB / TripWireBlock#getShape / ContainerOpenersCounter#getEntitiesWithContainerOpen]
 
-**ボタンとレバーの箱 (face と facing ごと)** [26.3 読解: ButtonBlock#makeShapes, LeverBlock#makeShapes, Shapes#rotateAttachFace・#rotateHorizontal, Block#boxZ・#cube。値は、26.3 の登録を回して全状態の輪郭の形を書き出して確かめた (2026-12-01。手順は 05 §3.7 B)]
+**ボタンとレバーの箱 (face と facing ごと)** [26.3 読解: ButtonBlock#makeShapes, LeverBlock#makeShapes, Shapes#rotateAttachFace・#rotateHorizontal, Block#boxZ・#cube。値は、26.3 の登録を回して全状態の輪郭の形を書き出して確かめた (2026-12-01。05 §3.7 B と同じプログラムに、輪郭の形の箱の列を足した)]
 
 どの状態も、輪郭の形 (getShape) は箱 1 個である。下の表は、その箱をブロック内の px で書く。
 
@@ -231,11 +233,13 @@ LivingEntity#aiStep) で起きる。モブ・アイテム・矢はエンティ�
 - ボタン 15 種は、同じ状態なら同じ箱である (15 種 × 24 状態 = 360 状態を照合した)。箱の種類は、未押下が 8 つ・押下中が 8 つである。
 - レバーの箱は powered で変わらない (24 状態で箱は 8 つ)。
 - **当たり判定は無い**。レバーもボタンも登録が noCollision で、当たり判定の形は全状態で空である (レバー 24 + ボタン 360 = 384 状態)。エンティティは通り抜け、面の支えも出さない (§3.6 の「面の支え」)。
-- この箱 (輪郭の形) を使うのは、視線を当てる計算 (ClipContext の OUTLINE の種類が引く形) と、ボタンの矢探し (§4.2) である。**レバーの箱を挙動の判定に使う所は無い** (LeverBlock は entityInside を持たない)。
-  プレイヤーの右クリックでは、視線を当てるのはクライアントである。サーバーは、届いた当たりの点が「押したマスの中心から各軸 1.0000001 未満」であることと距離だけを確かめ、箱を引き直さない [26.3 読解: ServerGamePacketListenerImpl#handleUseItemOn, ClipContext, BlockGetter#clip]。
-  だから、エンジンの 3D の当たりにこの箱を使っても使わなくても、挙動は変わらない。変わるのは、手前の素子の箱の外を通る視線が、奥のマスに届くかどうかだけである。
+- この箱 (輪郭の形) のうち、**回路の挙動 (信号・取り付け・更新) に使うのは、ボタンの矢探し (§4.2) だけ**である。レバーの箱は回路の挙動に効かない (LeverBlock は entityInside を持たない)。
+  回路の外では、輪郭の形を引く所がほかにある。視線を当てる計算 (ClipContext の OUTLINE の種類が引く形) と、エンティティの側の確かめである。例: 26.3 のクッションは、置く時と 101 tick ごとの確かめで、足元の薄い板と、ブロックの輪郭の形の外接箱が重なるかだけを見る (Cushion#hasAnchorBelow)。だからレバーやボタンの箱も足場に数えうる。床置きのボタンの上のクッションがどうなるかは、確かめが当たった時の箱 (押下中かどうか) との重なりで決まる。ここに挙げたのは例で、引く所の全部ではない。
+- **ブロックへの右クリック (ServerGamePacketListenerImpl#handleUseItemOn) では**、視線を当てるのはクライアントである。サーバーは、届いた当たりの点が「押したマスの中心から各軸 1.0000001 未満」であることと距離だけを確かめ、箱を引き直さない [26.3 読解: ServerGamePacketListenerImpl#handleUseItemOn, ClipContext, BlockGetter#clip]。
+  アイテムの使う (handleUseItem → Item#use) は別で、BucketItem・BottleItem・BoatItem・SpawnEggItem・EnderEyeItem・PlaceOnWaterBlockItem の 6 クラスは、サーバーが OUTLINE の視線を引き直す (Item#getPlayerPOVHitResult。水に置くブロックは 04 §4.13)。エンダーマンがブロックを持ち去る時の「届くか」の確かめも、OUTLINE の視線を引く。
+- だから、**使う・置く・壊すの入力でマスを渡すエンジンでは**、3D の当たりにこの箱を使っても使わなくても、挙動は変わらない。変わるのは、手前の素子の箱の外を通る視線が、奥のマスに届くかどうかだけである。視線を自分で引き直す入力 (上の 6 クラスのアイテム) を足す時は、この箱が挙動に入る。
 
-### 3.6 導体・押し反応・ダストの接続
+### 3.6 導体・押し反応・ダストの接続・面の支え
 
 | ブロック | 導体か | ピストン | ダストが接続 |
 |---|---|---|---|
@@ -251,7 +255,7 @@ LivingEntity#aiStep) で起きる。モブ・アイテム・矢はエンティ�
 [26.3 読解: BlockBehaviour#shouldRedstoneWireConnectTo / 各 #isSignalSource / PistonBaseBlock#isPushable]
 (→ 05・06・13)
 
-**面の支え (ボタンとレバーが出す側)** [26.3 読解: BlockStateBase#isFaceSturdy, BlockBehaviour#getBlockSupportShape・#getCollisionShape の既定, Blocks の登録 (noCollision)。値は 26.3 の登録を回して書き出した (2026-12-01。05 §3.7 B の手順 6)]
+**面の支え (ボタンとレバーが出す側)** [26.3 読解: BlockStateBase#isFaceSturdy, BlockBehaviour#getBlockSupportShape・#getCollisionShape の既定, Blocks の登録 (noCollision)。値は 26.3 の登録を回して書き出した (2026-12-01。05 §3.7 B の手順 6 の列)]
 
 05 §4.7.5 の「縦切りの 5 種の値」の続きの表である。求め方は同じ節の手順 1〜4 で、値は 1 状態につき 6 面 × 3 種 (FULL・CENTER・RIGID) = 18 個ある。
 
@@ -266,7 +270,7 @@ LivingEntity#aiStep) で起きる。モブ・アイテム・矢はエンティ�
   - 理由は 05 §4.7.5 の手順 1 で尽きる。登録が noCollision なので当たり判定の形が空で、ButtonBlock は getBlockSupportShape を上書きしないので、支えの形も空になる。空の形の面は、どの方向でも空で、3 種とも偽である。
   - 押下の真偽・face・facing で変わるのは輪郭の形 (§3.5 の箱) だけで、輪郭の形は支えに効かない。**支えに付いている側の面** (壁付きなら facing の逆の面・床置きなら下面) も偽である。
   - 確かめ方: ボタン 15 種の全 360 状態とレバー 24 状態の 18 個を書き出した。384 状態 × 18 個 = 6,912 個が、すべて偽だった。ほかの 13 種のボタンも同じ値である。
-- だから、ボタンとレバーの上にも横にも、面の支えを求める物 (ダスト・レバー・ボタン・トーチ・リピーター・レールほか。05 §4.7.4) は付かない。
+- だから、ボタンとレバーのどの面にも、面の支えを求める物 (ダスト・レバー・ボタン・トーチ・リピーター・レールほか。05 §4.7.4) は付かない。
 
 ### 3.7 ジュークボックスの円盤 (26.3)
 
@@ -317,7 +321,7 @@ BlockEntity の tick は入れた次の tick から回り、経過が閾値に�
 
 **LeverBlock#pull**
 1. powered を反転した状態を flag 3 で書く (自分 6 の NC → 自分 6 の PP)。
-2. updateNeighbours: 自分 6 の NC → 支え 6 の NC。
+2. updateNeighbours: 自分 6 の NC → 支え 6 の NC。送り元はレバー自身である (→ §4.2 の「NC の送り元」)。
 3. 音 (乱数を使わない)、GameEvent は ON で block_activate・OFF で block_deactivate。
    **出所は無し**である。LeverBlock#useWithoutItem は操作した人を pull に渡さない (1.21.1 も同じ)。
    ボタンの press は押した人を渡すので、ここが違う (振動の出所の扱い → 10_sculk.md)。
@@ -473,6 +477,7 @@ applyEffectsFromBlocks を呼ぶので、そのたびに entityInside が来る 
 3. 押されているべきなら ticksToStayPressed の予約 tick を出し直す (矢がいる限り続く)。
 
 押下も解除も型 A で、解除の順も押下と同じ [実機 1.21.1: button-nc-before-shape-race]。
+石のボタン: t2 に押すと t22 に解除 [実機 1.21.1: stone-button]。
 
 **NC の送り元** [26.3 読解: ButtonBlock#updateNeighbours・#press・#checkPressed・#affectNeighborsAfterRemoval, LeverBlock#updateNeighbours, Level#setBlock]
 
@@ -486,10 +491,9 @@ applyEffectsFromBlocks を呼ぶので、そのたびに entityInside が来る 
 | 撤去フック (押下中に、ピストン移動でなく撤去された時) の updateNeighbours | 自分 → 支え | 6 + 6 | 撤去されたボタン |
 
 - 送り元は「種類」だけで、状態 (powered・face・facing) は運ばない (04 §4.5)。
-- レバーも同じ形で、送り元はレバーのブロック自身である (§4.1)。
+- レバーも同じ形で、送り元はレバーのブロック自身である (§4.1 の LeverBlock#pull の手順 2 と撤去フック)。
 - ボタンもレバーも信号源なので、通常レールの分岐の門番 (送り元の既定の状態が信号源か。15 §4.7) を通す。押す時も戻る時も、支えの 6 近傍までの分岐は決め直される (15 §5.5)。
 - updateNeighbours が中心と Orientation を決めるのに使う状態は、press と checkPressed では書く前の状態である。face と facing は書き込みで変わらないので、結果に差は無い。
-石のボタン: t2 に押すと t22 に解除 [実機 1.21.1: stone-button]。
 
 **ButtonBlock#onExplosionHit**: 起動型の爆発で未押下なら press。**石系も押される** (種類を見ない)。
 
@@ -1099,6 +1103,7 @@ pressure-plate-wood・pressure-plate-stone・target-conduct・lever-wire-lamp �
 - 26.3 ButtonBlock#useWithoutItem / #press / #tick / #entityInside / #checkPressed / #onExplosionHit / #affectNeighborsAfterRemoval / #ownSignal / #getDirectSignal / #updateNeighbours / #makeShapes
 - 26.3 FaceAttachedHorizontalDirectionalBlock#canSurvive / #canAttach / #getStateForPlacement / #updateShape / #getConnectedDirection
 - 26.3 LeverBlock#makeShapes、Shapes#rotateAttachFace / #rotateHorizontal、Block#boxZ / #cube、ClipContext、BlockGetter#clip — ボタンとレバーの箱 (§3.5)
+- 26.3 Cushion#hasAnchorBelow・BlockAttachedEntity#tick、Item#getPlayerPOVHitResult とその使い手 6 クラス、ServerGamePacketListenerImpl#handleUseItem — 輪郭の形を引くほかの所 (§3.5)
 - 26.3 InteractionResult (Success・Fail・Pass・TryEmptyHandInteraction)、InteractionResult#consumesAction、Success#shouldSwing、ServerPlayerGameMode#useItemOn、ServerGamePacketListenerImpl#handleUseItemOn — 使うの答え (§4.2)
 - 26.3 BasePressurePlateBlock#entityInside / #tick / #checkPressed / #updateNeighbours / #affectNeighborsAfterRemoval / #ownSignal / #getDirectSignal / #getEntityCount / #canSurvive / #getPressedTime
 - 26.3 PressurePlateBlock#getSignalStrength / #getSignalForState / #setSignalForState

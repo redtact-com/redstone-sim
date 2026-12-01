@@ -39,8 +39,11 @@ Rust エンジンの「更新の配り方」の土台になる資料である。
 | CollectingNeighborUpdater | 全部 (addAndRun・runUpdates・4 種の更新) |
 | InstantNeighborUpdater | 全部 |
 | Orientation / ExperimentalRedstoneUtils | 全部 |
-| BlockEntity | setChanged・preRemoveSideEffects の既定 |
-| Containers | updateNeighboursAfterDestroy |
+| BlockEntity | setChanged (引数なし・状態を受ける形)・preRemoveSideEffects の既定 |
+| Containers | updateNeighboursAfterDestroy と、その呼び出し元の 14 クラス (§4.8) |
+| CommandBlock / CopperGolemStatueBlock / CreakingHeartBlockEntity / EnderEyeItem / ItemFrame / BeehiveBlock | CU を出す所と、渡す送り元 (§4.8) |
+| BaseRailBlock / DetectorRailBlock / CactusBlock / ExperimentalRedstoneWireEvaluator / PistonMovingBlockEntity | 5 引数の neighborChanged を呼ぶ所と「動いた」の値、フラグ 64 の書き込み (§4.5) |
+| InteractionResult / ServerGamePacketListenerImpl | 「行動を消費した」の意味と、右クリックのパケットの確かめ (§4.13 の入口) |
 | BlockInput / SetBlockCommand | place と /setblock の更新の出し方 (実機ハーネスに効く所だけ) |
 | BlockItem / BlockPlaceContext / UseOnContext | プレイヤーの設置の手順 (§4.13)。useOn・place・getPlacementState・canPlace・placeBlock、置く先のマスの決め方 |
 | StandingAndWallBlockItem / DoubleHighBlockItem | BlockItem の手順を変える所だけ (§4.13) |
@@ -448,7 +451,7 @@ NC が運ぶ情報は「送り元のブロック (種類だけ)」「Orientation
 | # | 呼ぶ所 | 受け手 | 「動いた」に渡す値 |
 |---|---|---|---|
 | 1・2 | Level#updateNeighbourForOutputSignal (隣・導体越しの 2 行) | コンパレーター | 偽 (固定) |
-| 3 | DetectorRailBlock#updatePowerToConnected | つながったレール | 偽 (固定) |
+| 3 | DetectorRailBlock#updatePowerToConnected | 形の 2 つの接続先の座標のブロック (レールとは限らない。送り元は受け手自身。→ 15 §4.10) | 偽 (固定) |
 | 4 | CactusBlock#randomTick | 上に伸びた分 | 偽 (固定) |
 | 5 | ExperimentalRedstoneWireEvaluator (実験が有効なときだけ) | ダストの周り | 偽 (固定) |
 | 6 | **BaseRailBlock の設置用の updateState** | 自分自身 (置かれた直線レール) | **設置フックに渡った値のまま** |
@@ -460,9 +463,10 @@ NC が運ぶ情報は「送り元のブロック (種類だけ)」「Orientation
   3. 書き込みのフラグに 64 がある (設置フックの「動いた」は、フラグ 64 の有無である。§4.2 の手順 9)。
 - 26.3 で、フラグ 64 つきでレールを書くのは **PistonMovingBlockEntity#tick の着地 (フラグ 67) だけ**である。だから真の NC が出るのは、**ピストンに運ばれた直線レールが、動き終わって着地した時**に限られる (15 §4.12 の着地の手順 3)。
   - フラグ 64 を持つほかの書き込みは、レールを書かない: 伸びたピストンの土台 (67)・moving_piston (324)・移動元の空気 (82)・Level#removeBlock の「動いた=真」(67。空気か水を書く)。
+  - 形状更新の結果の書き込みは、元の書き込みのフラグから 1 と 32 を落として引き継ぐ (§4.6) ので、64 も引き継ぐ (67 からは 66、324 からは 324 のまま)。レールの updateShape は状態を変えない (水を含んでいれば水の予約を積むだけ) ので、この書き込みでレールが書かれることは無い。
   - 着地で整えた状態が空気になる時の書き込み (フラグ 340) も 64 を持つが、レールの updateShape は空気を返さないので、レールでは通らない。
   - 引き戻しの途中で確定する経路 (PistonMovingBlockEntity#finalTick) はフラグ 3 で書くので、偽である。プレイヤーの設置 (11)・/setblock (258) も偽である。
-- 受け手の側で「動いた」を読むのも **BaseRailBlock#neighborChanged だけ**である (neighborChanged を上書きする 26.3 の全クラスの本体を調べた。ほかは読まないか、親へそのまま渡すだけ)。
+- 受け手の側で「動いた」を読むのも **BaseRailBlock#neighborChanged だけ**である (neighborChanged を宣言する 26.3 の 32 ファイルの本体を調べた。うち、ブロックの上書きは 26 クラス。ほかは読まないか、親へそのまま渡すだけ)。
   読む所は 1 つで、支えが無くて自分を消す時に、Level#removeBlock へそのまま渡す。真ならフラグ 67 で消えるので、撤去フックは「動いた=真」で呼ばれ、レールの撤去フックは何もしない (15 §4.11・§4.12)。
 - まとめ: 「動いた=真」の NC は、**送り元も受け手も、着地した直線レール自身**の 1 件だけである。ピストンとレールの両方が入るまで、エンジンの記録の「動いた」はいつも偽でよい。真を出す試験は、15 §4.12 の着地 (支えのある時と無い時) で書ける。
 
@@ -539,9 +543,9 @@ PistonBaseBlock は押した後にこれを手で呼ぶ (フラグ 2・残り回
 |---|---|
 | Level#setBlock | フラグ 1 の書き込みで、新しい状態がアナログ出力を持つとき |
 | BlockEntity#setChanged | BlockEntity の中身が変わったとき (状態が空気でなければ)。→ 14 |
-| Containers#updateNeighboursAfterDestroy | コンテナ類の撤去フックから。→ 14 |
+| Containers#updateNeighboursAfterDestroy | コンテナ類 13 クラスの撤去フックから。もう 1 つ、BeehiveBlock#playerDestroy から (サバイバルで、シルクタッチでない道具で壊した時だけ。§4.14)。→ 14 |
 | ServerLevel#updateNeighboursOnBlockSet | /setblock・/fill・/clone の後始末 (§4.11) |
-| DetectorRailBlock・CommandBlock・CopperGolemStatueBlock・CreakingHeartBlockEntity・EnderEyeItem・ItemFrame | それぞれの出力が変わったとき |
+| DetectorRailBlock・CommandBlock・CopperGolemStatueBlock・CreakingHeartBlockEntity・EnderEyeItem・ItemFrame | それぞれの出力が変わったとき (コマンドブロックは、予約 tick のたびに必ず。→ 14 §4.10) |
 
 手順 [26.3 読解: Level#updateNeighbourForOutputSignal]:
 
@@ -561,29 +565,31 @@ PistonBaseBlock は押した後にこれを手で呼ぶ (フラグ 2・残り回
 - CU は NC と同じスタックを通る。入れ子なら積まれるだけである。
 - 上下のホッパーなどへ CU は届かない。
 
-**CU の送り元** [26.3 読解: Level#updateNeighbourForOutputSignal の 12 か所の呼び出し元, Level#setBlock, BlockEntity#setChanged (引数なし・3 引数), Containers#updateNeighboursAfterDestroy とその呼び出し元 14 クラス, ServerLevel#updateNeighboursOnBlockSet]
+[実機 1.21.1: barrel-comparator-input] が「樽の中身の変化を隣のコンパレーターが読み、隣のオブザーバーは鳴らない」を裏づける (CU は SU を出さない)。
+[実機 1.21.1: comparator-through-conductor-replace] が導体 1 個越しの読みを裏づける。
+
+**CU の送り元** [26.3 読解: Level#updateNeighbourForOutputSignal の 12 か所の呼び出し元, Level#setBlock, BlockEntity#setChanged (引数なし・3 引数), Containers#updateNeighboursAfterDestroy とその呼び出し元 14 クラス (撤去フックが 13・BeehiveBlock#playerDestroy が 1), ServerLevel#updateNeighboursOnBlockSet]
 
 CU は、呼び出し元が渡した「変わったブロック」を、そのまま FullNeighborUpdate の送り元にする。手順の中で読み直したり差し替えたりしない。渡る物は呼び出し元ごとに違う。
 
 | 呼び出し元 | 送り元に渡るブロック |
 |---|---|
-| Level#setBlock (フラグ 1) | **書いた新しい状態のブロック**。同じ書き込みの NC の送り元は古い状態のブロック (§5.4) なので、1 回の書き込みの中で NC と CU の送り元が違う。例: 空気に樽を置くと、NC の送り元は空気、CU の送り元は樽 |
+| Level#setBlock (フラグ 1) | **書いた新しい状態のブロック**。同じ書き込みの NC の送り元は古い状態のブロック (§5.4) なので、**ブロックの種類が変わる書き込みでは**、1 回の書き込みの中で NC と CU の送り元が違う (プロパティだけの変化では同じ)。例: 空気に樽を置くと、NC の送り元は空気、CU の送り元は樽 |
 | BlockEntity#setChanged | **BE が覚えている状態のブロック** (その BE のブロック。樽なら barrel)。覚えている状態が空気なら、CU そのものを出さない。状態を受ける形 (かまど・醸造台などの ticker が呼ぶ) は、受けた状態のブロック |
-| Containers#updateNeighboursAfterDestroy | **撤去フックに渡った古い状態のブロック** (撤去されたコンテナ自身)。この時、その位置はもう新しいブロックである。呼ぶのは 14 クラスの撤去フック (樽・チェスト・ホッパー・ディスペンサー系・クラフター・かまど系・醸造台・シュルカーボックス・ジュークボックス・模様入りの本棚・飾り壺・棚・ミツバチの巣・クリーキングの心臓) |
-| ServerLevel#updateNeighboursOnBlockSet | 後始末の時点で、その位置から読み直した状態のブロック (新しいブロック。§4.11) |
+| Containers#updateNeighboursAfterDestroy | **渡された古い状態のブロック** (撤去されたコンテナ自身)。この時、その位置はもう新しいブロックである。撤去フックから呼ぶのは 13 クラス (樽・チェスト・ホッパー・ディスペンサー系・クラフター・かまど系・醸造台・シュルカーボックス・ジュークボックス・模様入りの本棚・飾り壺・棚・クリーキングの心臓)。14 番目の BeehiveBlock (beehive・bee_nest) は撤去フックを持たず、BeehiveBlock#playerDestroy から、壊した古い状態のブロックを渡して呼ぶ (サバイバルで、シルクタッチでない道具で壊した時だけ。§4.14) |
+| ServerLevel#updateNeighboursOnBlockSet | **後始末に入った時に 1 回だけ読んだ状態のブロック** (§4.11)。撤去フックと NC の後には読み直さない。CU を出すか (アナログ出力を持つか) も、この状態で決まる |
 | DetectorRailBlock#checkPressed | detector_rail (自分) |
-| CommandBlock (自分の実行の後・鎖の実行の中) | そのコマンドブロック (鎖の中では、実行した鎖のコマンドブロック) |
+| CommandBlock (予約 tick の最後・鎖の実行の中) | そのコマンドブロック (鎖の中では、実行した鎖のコマンドブロック)。予約 tick の最後の CU は、実行しなかった時 (条件が合わない・コマンドが空) も必ず出る (BE がある限り。→ 14 §4.10) |
 | CopperGolemStatueBlock の撤去フック | 撤去された像のブロック |
 | CreakingHeartBlockEntity#serverTick | creaking_heart (定数) |
 | EnderEyeItem#useOn | end_portal_frame (定数)。書き込みはフラグ 2 なので、Level#setBlock からは CU が出ない |
 | ItemFrame (アイテムと回転が変わった時の 2 か所) | **air** (定数)。額縁はエンティティなので、ブロックが無い |
 
-- 送り元は種類だけである (状態は運ばない)。Level#setBlock の CU は、読み直した状態が書いた状態と同一の時だけ出る (§4.1) ので、「書いた状態のブロック」と「世界の今のブロック」は同じである。
+- 送り元は種類だけである (状態は運ばない)。
+- Level#setBlock の CU は、読み直した状態が書いた状態と同一の時だけ出る (§4.1)。ただし読み直しは NC の前の 1 回だけである。**読み直しの時点では**「書いた状態のブロック」と「世界の今のブロック」は同じだが、最外では NC の連鎖を回し切ってから CU を積むので、その間に P が別のブロックになっていることがある。
+  CU を出すかも送り元も**書いた状態**で決まり、CU の時に世界を読み直さない (§4.1 の手順 8・§5.5)。例: 信号を受けたまま残っている TNT の上にケーキ (アナログ出力を持つ) を置く・食べる。書き込みの NC で TNT が着火して消え、その連鎖の形状更新でケーキが壊れるので、CU を積む時の P はもう空気である。それでも CU は、書いた状態 (ケーキ) で出る。CU の時に世界を読み直す作りだと CU が出ず、導体越しにケーキを読むコンパレーターが古い値のまま残る。エンジンも、書き込みの引数の状態で決める。
 - **受け手のコンパレーターは、送り元を読まない**。DiodeBlock#neighborChanged は、送り元・Orientation・「動いた」のどれも使わない (→ 07 §4.6)。だから送り元の違いは挙動に効かず、効くのは更新の記録 (trace) だけである。
-- 送り元を「新しい状態のブロック」に決め打ちしてよいのは、Level#setBlock と /setblock の後始末だけである。コンテナの撤去フックは古いブロック、額縁は空気になる。
-
-[実機 1.21.1: barrel-comparator-input] が「樽の中身の変化を隣のコンパレーターが読み、隣のオブザーバーは鳴らない」を裏づける (CU は SU を出さない)。
-[実機 1.21.1: comparator-through-conductor-replace] が導体 1 個越しの読みを裏づける。
+- 送り元を「新しい状態のブロック」に決め打ちしてよいのは、Level#setBlock (書こうとした状態) と /setblock の後始末 (頼んだ状態でなく、後始末の初めに世界から読んだ状態) だけである。コンテナの撤去フックと巣の playerDestroy は古いブロック、額縁は空気になる。
 
 ### 4.9 Orientation
 
@@ -677,9 +683,9 @@ SU の結果で壊れるブロック (支えを失ったトーチ・レバー・
    - SU は出る。NC は出ない。
    - 256 があるので、古いコンテナの中身は落ちない。
 3. strict でなければ ServerLevel#updateNeighboursOnBlockSet を呼ぶ。
-   1. 古い状態と今のブロックが違えば、古い状態の撤去フックを「動いた=偽」で呼ぶ。
+   1. 古い状態と、初めに読んだ状態のブロックが違えば、古い状態の撤去フックを「動いた=偽」で呼ぶ。
    2. 6 方向の NC を出す。送り元は**新しい**ブロック。
-   3. 今の状態がアナログ出力を持てば CU を出す。
+   3. 初めに読んだ状態 (後始末に入った時に 1 回だけ読む。1・2 の後に読み直さない) がアナログ出力を持てば CU を出す。送り元もそのブロックである (§4.8)。
 
 普通のフラグ 3 の setBlock と比べる。
 
@@ -725,7 +731,7 @@ SU は残り回数を 1 減らして実行する [26.3 読解: InstantNeighborUp
 **入口 (BlockItem#place に着くまで)**
 
 1. 押したブロックの「使う」が先である。順は 09 §2.2 のとおりで、押したブロックが行動を消費したら、設置は起きない。
-   「消費した」は、答えが Success (SUCCESS・SUCCESS_SERVER・CONSUME のどれか) の時である。世界を変えたかは問わない。押下中のボタンは何もしないが CONSUME を返すので、設置は起きない (→ 09 §4.2 の「使うの答え」)。
+   「消費した」は、答えが Success の時である (種類で見る。SUCCESS・SUCCESS_SERVER・CONSUME の 3 つの定数と、持ち物の差し替えなどを付けた Success)。世界を変えたかは問わない。押下中のボタンは何もしないが CONSUME を返すので、設置は起きない (→ 09 §4.2 の「使うの答え」)。
    例: ブロックを手に持ってレバーを押すと、レバーが倒れるだけで何も置かれない。しゃがんで何かを持っていれば、この段を飛ばす。
 2. 手が空でなく、アイテムがクールダウン中でなければ、ItemStack#useOn へ進む。
    建築の権限が無いプレイヤー (アドベンチャー) は、アイテムの「置ける相手」の指定に合わなければ、ここで PASS になり置かれない。
@@ -753,8 +759,8 @@ SU は残り回数を 1 減らして実行する [26.3 読解: InstantNeighborUp
 | 6 | 同じ BlockItem#canPlace の続き: 置く状態の当たり判定の形が、置く先でエンティティと重ならないか | FAIL |
 | 7 | BlockItem#placeBlock: 置く状態を**フラグ 11** (1 + 2 + 8) で Level#setBlock する (§4.1) | 偽なら FAIL |
 | 8 | 置く先のマスの状態を**読み直す** | — |
-| 9 | 読み直した状態のブロックが、置く状態のブロックと同じ種類の時だけ: アイテムの状態の指定を当てる (変われば**フラグ 2** で書く) → BE のデータを入れる → BE があれば成分を当てて BlockEntity#setChanged を呼ぶ (**CU** が出る) → **Block#setPlacedBy** を、読み直した状態で呼ぶ | 種類が違えば、この段を丸ごと飛ばす |
-| 10 | 設置の音を出し、GameEvent の block_place を「プレイヤー・読み直した状態」で出す (→ 10 §4.12) | — |
+| 9 | 読み直した状態のブロックが、置く状態のブロックと同じ種類の時だけ: アイテムの状態の指定を当てる (変われば**フラグ 2** で書く) → BE のデータを入れる → BE があれば成分を当てて BlockEntity#setChanged を呼ぶ (**CU** が出る) → **Block#setPlacedBy** を、成分を当てた後の状態 (成分が無ければ読み直した状態) で呼ぶ。成分の書き込みの成否も、その連鎖の後の世界も見ない。計算した値がそのまま渡る (→ 07 §4.13) | 種類が違えば、この段を丸ごと飛ばす |
+| 10 | 設置の音を出し、GameEvent の block_place を「プレイヤー・手順 9 と同じ状態 (種類が違って手順 9 を飛ばした時は、読み直した状態)」で出す (→ 10 §4.12) | — |
 | 11 | アイテムを 1 つ減らし、SUCCESS を返す。クリエイティブでは減らない (ItemStack#consume が減らさず、呼び手の ServerPlayerGameMode#useItemOn も個数を戻す) | — |
 
 - 確かめの順は「置き換え可能 (2) → 置く状態 (4) → 支え (5) → 当たり判定 (6) → 書き込み (7) → 読み直し (8) → setPlacedBy (9) → GameEvent (10)」である。
@@ -1112,7 +1118,7 @@ FullNeighborUpdate を使うのは次の所である [26.3 読解]。
 |---|---|
 | Level#updateNeighbourForOutputSignal | CU。受け手はコンパレーター |
 | BaseRailBlock | 直線レールの設置フックから自分自身へ。「動いた」を設置フックの値のまま運ぶ (真になるのは着地だけ。§4.5) |
-| DetectorRailBlock | つながったレールへ。「動いた」は偽 |
+| DetectorRailBlock | 形の 2 つの接続先の座標のブロックへ (レールとは限らない。→ 15 §4.10)。「動いた」は偽 |
 | CactusBlock | 上に伸びた分へ。「動いた」は偽 |
 | ExperimentalRedstoneWireEvaluator | 実験の評価器がダストの周りへ配る更新 (実験が有効なときだけ)。→ 06 |
 
@@ -1269,7 +1275,7 @@ Multi は「続きがある」間 stack に残る。添字を書き換えるの�
 
 更新器は「実行中でないときに呼ばれたら、その場で回し切る」。Rust でも同じにする。
 tick のフェーズごとにまとめて回す形にしない。1 つの予約 tick の処理の中で、setBlock が戻った時点で連鎖が終わっていることを、後続のコードが前提にしている
-(例: リピーターの tick が書き込みのあと、入力を読み直して次の予約を積む)。
+(例: リピーターの tick は、ON の書き込みの連鎖が全部終わった後で OFF の予約を積む。入力は読み直さない。→ 07 §4.10)。
 
 ---
 
@@ -1379,7 +1385,7 @@ tick のフェーズごとにまとめて回す形にしない。1 つの予約 
 
 | 物 | 中身 |
 |---|---|
-| 入力の種類 (fixture の形式) | 置く: 押すブロックの位置・押す面・当たりの点 (既定は押す面の中心)・持つアイテム・見ている向き (yaw と pitch)・しゃがむか。壊す: 位置とモード (クリエイティブかサバイバル)。今の形式に無いので足す (fixture の型の packages/sim/src/fixture-driver.ts・tools/mc-harness/README.md の入力の表・tools/gt-oracle の計画の検査・写す側の to-fixture.ts)。TS の実行器は、知らない action を「使う」として扱う。place・break をそう扱わないよう、置き場を分けるか、知らない action で止める |
+| 入力の種類 (fixture の形式) | 置く: 押すブロックの位置・押す面・当たりの点 (既定は押す面の中心)・持つアイテム (成分を付けられること。07 §8 の P-9)・見ている向き (yaw と pitch)・しゃがむか。壊す: 位置とモード (クリエイティブかサバイバル)。今の形式に無いので足す (fixture の型の packages/sim/src/fixture-driver.ts・tools/mc-harness/README.md の入力の表・tools/gt-oracle の計画の検査・写す側の to-fixture.ts)。TS の実行器は、知らない action を「使う」として扱う。place・break をそう扱わないよう、置き場を分けるか、知らない action で止める |
 | 偽プレイヤーの手 | 置くたびに、利き手にアイテムを持たせる。サバイバルの偽プレイヤーは置くと 1 つ減るので、毎回入れ直すか、クリエイティブの偽プレイヤーにする。置いた後 (次の use の前) に利き手を空にし、しゃがみを戻す。または、置く・壊す用の偽プレイヤーを use 用と別に持つ。手に物が残ると、後の use で、押したブロックが行動を消費しない時 (ランプ・石・線の形のダストなど) に、その物が黙って置かれる |
 | 偽プレイヤーの向き | 置く前に、体の yaw (Entity#setYRot)・頭の yaw (LivingEntity#setYHeadRot)・pitch (Entity#setXRot) を同じ値で入れる。レバー・リピーター・オブザーバー・ピストンなどの置く状態は、見ている向きで決まる (→ 09 §4.1)。体の yaw だけでは、頭の向きを読む置く状態 (オブザーバー・ピストン・ディスペンサーの向き、レバーとトーチの候補の順) に効かない。偽プレイヤーは tick されないので、頭が体にそろわないからである。ServerPlayer#teleportTo は接続を使うので使わない。今の use は向きを入れていない |
 | 当たり (面と位置) | 押す面を入力から取る。今は上の面に固定である。置く先のマスは「押したブロックの面の先」なので (§4.13)、床の上に置くなら床のブロックの上の面を押す。当たりの点も入力から取る (既定は押す面の中心。今はブロックの中心)。トラップドア・ドア・ハーフブロック・階段は、点で置く状態が変わる |
