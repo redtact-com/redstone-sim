@@ -34,7 +34,7 @@ export const RULES = {
   startGameTime: 'startGameTime は 0 以上の整数',
   queue: '予約の列の値と並び (tick は昇順で 0〜ticks・鍵と番号が重ならない・発火の順・最初の列の最小の番号は 0) と、orderTotal との釣り合い',
   queueChain: '予約は、消えるまで同じ番号・同じ優先度で残り遅延が 1 ずつ減り、新しい予約の番号は前に出た全部より大きい',
-  queueBoard: '予約の列が盤面と種類に合う (予約した種類がその位置にあった・点滅の 1 つ前の列に残り 1 の予約がある・初めの残り遅延と優先度が種類の値)',
+  queueBoard: '予約の列が盤面と種類に合う (予約した種類がその位置にあった・点滅の 1 つ前の列に残り 1 の予約がある・初めの残り遅延と優先度が種類の値で、ダイオードの優先度は前のマスと点灯にも合う)',
   queueNames: 'queue を持つのは QUEUE_NAMES の名前だけで、その名前は必ず持つ',
   state: 'blockstate が書く形 (名前空間なし・キー昇順)',
   region: '座標が範囲の中で、blocks に重なりが無い',
@@ -380,7 +380,37 @@ function scheduledChange(block: string): [property: string, from: string | null]
 const blockName = (state: string): string => state.replace(/^minecraft:/, '').replace(/[[{].*$/, '')
 const property = (state: string, key: string): string | undefined => new RegExp(`[[,]${key}=([^,\\]]+)`).exec(state)?.[1]
 
-/** 予約の列を盤面と照らす。盤面は expect を積んだ物で、入力の触れたマスは (b) と (c) では見ない */
+/** ダイオードの facing は入力の側。前のマス (facing の逆の隣) への向きと、x と z の差 */
+const AHEAD: Readonly<Record<string, readonly [toward: string, dx: number, dz: number]>> = {
+  north: ['south', 0, 1], south: ['north', 0, -1], west: ['east', 1, 0], east: ['west', -1, 0],
+}
+
+/**
+ * 新しく積まれたダイオードの予約が持ちうる優先度 (docs/vanilla/07 §4.7・§4.8・§4.10)。前のマスに、自分の出力の向きと違う facing の
+ * ダイオードがあれば、リピーターは -3、コンパレーターは -1。無ければ、リピーターは点いていれば -2 で消えていれば -1、コンパレーターは 0。
+ * その tick に点いたリピーターは、自分の予約 tick で積む -2 もある。前のマスは tick の中で壊れうるので、2 つの境目のどちらの値でもよい。
+ * 盤面から決まらなければ null (入力の触れたマス・種類か facing が替わったマス)
+ */
+function diodePriorities(e: FixtureQueueEntry, before: ReadonlyMap<string, string>, now: ReadonlyMap<string, string>, touched: ReadonlySet<string>): number[] | null {
+  const pos = e.pos.join(',')
+  const [old, state] = [before.get(pos) ?? 'air', now.get(pos) ?? 'air']
+  const facing = property(state, 'facing')
+  if ((e.block !== 'repeater' && e.block !== 'comparator') || blockName(state) !== e.block || property(old, 'facing') !== facing || !AHEAD[facing ?? '']) return null
+  const [toward, dx, dz] = AHEAD[facing!]
+  const front = [e.pos[0] + dx, e.pos[1], e.pos[2] + dz].join(',')
+  if (touched.has(pos) || touched.has(front)) return null
+  const on = property(state, 'powered') === 'true'
+  const out = [before, now].map(board => {
+    const f = board.get(front) ?? 'air'
+    const first = (blockName(f) === 'repeater' || blockName(f) === 'comparator') && property(f, 'facing') !== toward
+    if (e.block === 'comparator') return first ? -1 : 0
+    return first ? -3 : on ? -2 : -1
+  })
+  if (e.block === 'repeater' && on && property(old, 'powered') === 'false') out.push(-2)
+  return [...new Set(out)]
+}
+
+/** 予約の列を盤面と照らす。盤面は expect を積んだ物で、入力の触れたマスは (b)・(c) と、(d) の盤面で決まる値では見ない */
 function queueBoardIssues(fx: Fixture): string[] {
   const out: string[] = []
   const boards = rawBoards(fx)
@@ -398,6 +428,7 @@ function queueBoardIssues(fx: Fixture): string[] {
     const last = columns.get(t - 1) ?? []
 
     // (a) 予約した種類が、その tick までに、その位置にあった (同じ tick に置いて壊した物は、入力にだけ出る)
+    // tick の中だけに居た素子 (0 tick のピストンが下ろして運び去った物・水へ落ちて固まった物・焼き切れの空気) は落ちる。それを一覧に足す段で直す
     for (const e of column) {
       if (e.block !== undefined && !been.get(e.pos.join(','))?.has(e.block)) out.push(`tick ${t}: ${queueKey(e)} の予約があるのに、そこに ${e.block} があったことが無い`)
     }
@@ -421,11 +452,13 @@ function queueBoardIssues(fx: Fixture): string[] {
         : SCHEDULE_DELAYS[e.block] ?? (e.block.endsWith('_button') ? [30] : undefined)
       if (delays && !delays.includes(e.delay)) out.push(`tick ${t}: ${queueKey(e)} が残り ${e.delay} で現れた (${delays.join(' か ')} のはず)`)
     }
-    // (d) 優先度が、その種類の値
+    // (d) 優先度が、その種類の値。新しく積まれたダイオードは、盤面から決まる値
     for (const e of column) {
       const priorities = PRIORITIES[e.block ?? ''] ?? [0]
+      const board = last.some(x => x.order === e.order) ? null : diodePriorities(e, before, now, touched)
       if (!priorities.includes(e.priority)) out.push(`tick ${t}: ${queueKey(e)} の優先度が ${e.priority} (${priorities.join(' か ')} のはず)`)
       else if (e.block === 'repeater' && e.priority === 0 && e.delay !== 1) out.push(`tick ${t}: ${queueKey(e)} が優先度 0 で残り ${e.delay} (リピーターの 0 は残り 1 の時だけ)`)
+      else if (board && !board.includes(e.priority)) out.push(`tick ${t}: ${queueKey(e)} の優先度が ${e.priority} (盤面からは ${board.join(' か ')} のはず)`)
     }
   }
   return out

@@ -612,6 +612,30 @@ describe('見張りの規則 (予約の列で、落としてはいけない物)'
     const missing = ['queueBoard: tick 5: 0,1,0 の redstone_lamp の lit が true から false に変わったのに、1 つ前の列に残り 1 の予約が無い']
     expect(o(d => one([1, 1, 0], { block: 'redstone_lamp' }, d))).toEqual(missing)
     expect(o(d => one([0, 1, 0], { fluid: 'water' }, d))).toEqual(missing)
+    // 同じ位置の、種類の違うブロックの予約では足りない ((a) でも落ちる)
+    expect(o(d => one([0, 1, 0], { block: 'observer' }, d))).toEqual(expect.arrayContaining(missing))
+  })
+  it('(b) の予約は、ちょうど 1 つ前の列に要る', () => {
+    const blocks: Fixture['blocks'] = [{ pos: [0, 1, 0], block: 'redstone_lamp[lit=true]' }]
+    const o = (tick: number) => check({
+      ticks: 8, blocks, inputs: [], expect: [{ tick, changes: [{ pos: [0, 1, 0], block: 'redstone_lamp[lit=false]' }] }],
+      queue: [1, 2, 3, 4].map(t => at(t, one([0, 1, 0], { block: 'redstone_lamp' }, 5 - t))), orderTotal: 1,
+    })
+    expect(o(5)).toEqual([])
+    expect(o(6)).toEqual([expect.stringMatching(/^queueBoard: tick 6: 0,1,0 の redstone_lamp の lit が true から false/)])
+  })
+  it('tick 0 の列も見る', () => {
+    const o = (block: string, delay: number) => check({
+      ticks: 5, blocks: [{ pos: [0, 1, 0], block: 'redstone_lamp[lit=true]' }], inputs: [], expect: [],
+      queue: Array.from({ length: delay }, (_, t) => at(t, one([0, 1, 0], { block }, delay - t))), orderTotal: 1,
+    })
+    expect(o('redstone_lamp', 4)).toEqual([])
+    expect(o('redstone_lamp', 3)).toEqual(['queueBoard: tick 0: 0,1,0 の block redstone_lamp が残り 3 で現れた (4 のはず)'])
+    expect(o('observer', 2)[0]).toMatch(/^queueBoard: tick 0: 0,1,0 の block observer の予約があるのに/)
+  })
+  it('運ばれて現れた素子 (moving_piston → オブザーバー) は、(b) では見ない', () => {
+    const expected = [{ tick: 2, changes: [{ pos: [0, 1, 0], block: 'observer[facing=west,powered=false]' }] }] as Fixture['expect']
+    expect(check({ ticks: 4, blocks: [{ pos: [0, 1, 0], block: 'moving_piston[facing=west,type=normal]' }], inputs: [], expect: expected, queue: [], orderTotal: 0 })).toEqual([])
   })
   it('入力の触れたマスは、(b) と (c) では見ない', () => {
     const blocks: Fixture['blocks'] = [{ pos: [0, 0, 0], block: 'stone' }, { pos: [0, 1, 0], block: 'redstone_lamp[lit=true]' }]
@@ -644,7 +668,7 @@ describe('見張りの規則 (予約の列で、落としてはいけない物)'
       const o = (start: number, length: number) => ({
         ticks: start + length + 1, blocks: [{ pos: [0, 1, 0], block: from }] as Fixture['blocks'], inputs: [],
         expect: [{ tick: start + length, changes: [{ pos: [0, 1, 0], block: to }] }] as Fixture['expect'],
-        queue: Array.from({ length }, (_, i) => at(start + i, { ...one([0, 1, 0], { block }, length - i), priority: block === 'repeater' ? -1 : 0 })), orderTotal: 1,
+        queue: Array.from({ length }, (_, i) => at(start + i, { ...one([0, 1, 0], { block }, length - i), priority: block === 'repeater' ? (from.includes('powered=true') ? -2 : -1) : 0 })), orderTotal: 1,
       })
       expect(check(o(1, d))).toEqual([])
       expect(check(o(1, d + 1))).toEqual([`queueBoard: tick 1: 0,1,0 の block ${block} が残り ${d + 1} で現れた (${delays.join(' か ')} のはず)`])
@@ -652,6 +676,85 @@ describe('見張りの規則 (予約の列で、落としてはいけない物)'
       expect(check({ ...gone, queue: gone.queue.slice(0, -1).map(t => ({ ...t, entries: [{ ...t.entries[0], pos: [0, 1, 0] as [number, number, number] }] })) })
         .some(m => m.startsWith(`queueBoard: tick ${1 + d}: 0,1,0 の ${block} の `))).toBe(true)
     }
+  })
+  // 1 違いだけでなく、2 の倍数のずれも落ちる
+  it.each([[1, 4], [2, 2], [2, 6], [3, 4], [4, 6]])('delay %i のリピーターは、残り %i では現れない', (delay, length) => {
+    const state = (powered: boolean) => `repeater[delay=${delay},facing=west,locked=false,powered=${powered}]`
+    expect(check({
+      ticks: length + 2, blocks: [{ pos: [0, 1, 0], block: state(false) }], inputs: [],
+      expect: [{ tick: 1 + length, changes: [{ pos: [0, 1, 0], block: state(true) }] }],
+      queue: Array.from({ length }, (_, i) => at(1 + i, { ...one([0, 1, 0], { block: 'repeater' }, length - i), priority: -1 })), orderTotal: 1,
+    })).toEqual([`queueBoard: tick 1: 0,1,0 の block repeater が残り ${length} で現れた (${2 * delay} のはず)`])
+  })
+  it('その tick に壊れたリピーターの予約も、前の境目の delay で見る', () => {
+    const o = (length: number) => check({
+      ticks: 5, blocks: [{ pos: [0, 1, 0], block: 'repeater[delay=1,facing=west,locked=false,powered=false]' }], inputs: [],
+      expect: [{ tick: 1, changes: [{ pos: [0, 1, 0], block: 'air' }] }],
+      queue: Array.from({ length }, (_, i) => at(1 + i, { ...one([0, 1, 0], { block: 'repeater' }, length - i), priority: -1 })), orderTotal: 1,
+    })
+    expect(o(2)).toEqual([])
+    expect(o(3)).toEqual(['queueBoard: tick 1: 0,1,0 の block repeater が残り 3 で現れた (2 のはず)'])
+  })
+  // (d) 新しく積まれたダイオードの優先度は、前のマスの facing と自分の点灯で決まる (docs/vanilla/07 §4.7・§4.8・§4.10)。自分は [1,1,1]
+  const SELF: [number, number, number] = [1, 1, 1]
+  const FRONT: [facing: string, toward: string, front: [number, number, number]][] = [
+    ['north', 'south', [1, 1, 2]], ['south', 'north', [1, 1, 0]], ['west', 'east', [2, 1, 1]], ['east', 'west', [0, 1, 1]],
+  ]
+  const diode = (block: string, facing: string, powered = false, delay = 1) =>
+    block === 'repeater' ? `repeater[delay=${delay},facing=${facing},locked=false,powered=${powered}]` : `comparator[facing=${facing},mode=compare,powered=${powered}]`
+  /** tick 1 に残り 2 で現れた予約に、通る優先度の一覧。tick 0 の列は、tick 1 の点滅の分 (入力の触れたマスなので、残りと優先度は見ない) */
+  const allowed = (block: string, self: [before: string, now: string], pos: [number, number, number], front: [before: string, now: string], inputs: Fixture['inputs'] = []) => {
+    const changes = [[pos, front], [SELF, self]].filter(([, [x, y]]) => x !== y).map(([at, [, y]]) => ({ pos: at, block: y })) as Fixture['expect'][number]['changes']
+    return [-3, -2, -1, 0].filter(priority => check({
+      ticks: 2, blocks: [{ pos: SELF, block: self[0] }, ...(front[0] === 'air' ? [] : [{ pos, block: front[0] }])],
+      inputs: [{ tick: 0, pos: SELF, action: 'use' }, ...inputs], expect: changes.length > 0 ? [{ tick: 1, changes }] : [],
+      queue: [at(0, one(SELF, { block }, 1)), ...[1, 2].map(t => at(t, { ...one(SELF, { block }, 3 - t, 1), priority }))], orderTotal: 2,
+    }).length === 0)
+  }
+  for (const block of ['repeater', 'comparator']) {
+    it.each(FRONT)(`facing が %s の ${block} の優先度は、前のマスと自分の点灯で決まる`, (facing, toward, pos) => {
+      const [off, on] = [diode(block, facing), diode(block, facing, true)]
+      // [前のマス, 先に回すか]。先に回すのは、違う向きのダイオードだけ
+      const fronts: [string, boolean][] = [
+        ...['air', 'stone', `observer[facing=${facing},powered=false]`].map((f): [string, boolean] => [f, false]),
+        ...FRONT.flatMap(([f]) => ['repeater', 'comparator'].map((d): [string, boolean] => [diode(d, f), f !== toward])),
+      ]
+      for (const [front, first] of fronts) {
+        const got = (a: string, b: string) => allowed(block, [a, b], pos, [front, front])
+        if (block === 'comparator') {
+          for (const [a, b] of [[off, off], [on, on], [off, on], [on, off]]) expect(got(a, b), `${front}・${a} → ${b}`).toEqual([first ? -1 : 0])
+          continue
+        }
+        expect(got(off, off), front).toEqual([first ? -3 : -1])
+        expect(got(on, on), front).toEqual([first ? -3 : -2])
+        // 消えたその tick に積んだ物は、消えた後の値。点いたその tick は、自分の予約 tick で積む -2 もある
+        expect(got(on, off), front).toEqual([first ? -3 : -1])
+        expect(got(off, on), front).toEqual(first ? [-3, -2] : [-2])
+      }
+    })
+    it.each(FRONT)(`facing が %s の ${block} でも、盤面から決まらない所では、種類の値を全部通す`, (facing, _toward, pos) => {
+      const [any, first, last] = block === 'repeater' ? [[-3, -2, -1], -3, -1] : [[-1, 0], -1, 0]
+      const off = diode(block, facing)
+      const series = diode('repeater', facing)
+      const use = (tick: number, at: [number, number, number]) => [{ tick, pos: at, action: 'use' }] as Fixture['inputs']
+      const got = (inputs: Fixture['inputs']) => allowed(block, [off, off], pos, [series, series], inputs)
+      for (const at of [SELF, pos]) expect(got(use(1, at)), String(at)).toEqual(any)
+      // ほかの tick の入力・ほかのマスの入力では決まる
+      for (const inputs of [use(0, pos), use(2, pos), use(1, [1, 2, 1])]) expect(got(inputs), JSON.stringify(inputs)).toEqual([first])
+      // 前のダイオードが、その tick に壊れた (前と後のどちらの値もありうる)・自分が壊れた・自分が替わった
+      expect(allowed(block, [off, off], pos, [series, 'air'])).toEqual([first, last])
+      for (const self of ['air', diode(block === 'repeater' ? 'comparator' : 'repeater', facing), diode(block, FRONT.find(([f]) => f !== facing)![0])]) {
+        expect(allowed(block, [off, self], pos, [series, series]), self).toEqual(any)
+      }
+    })
+  }
+  it('前のダイオードが後で無くなっても、積んだ時の優先度のまま続く', () => {
+    const [self, front] = [diode('repeater', 'west', false, 2), diode('repeater', 'west')]
+    expect(check({
+      ticks: 5, blocks: [{ pos: SELF, block: self }, { pos: [2, 1, 1], block: front }], inputs: [{ tick: 2, pos: [2, 1, 1], action: 'setblock', block: 'air' }],
+      expect: [{ tick: 2, changes: [{ pos: [2, 1, 1], block: 'air' }] }],
+      queue: [1, 2, 3, 4].map(t => at(t, { ...one(SELF, { block: 'repeater' }, 5 - t), priority: -3 })), orderTotal: 1,
+    })).toEqual([])
   })
   it.each([['dispenser', 4], ['dropper', 4], ['crafter', 4], ['detector_rail', 20], ['bubble_column', 5]] as const)('%s は、残り %d で現れる', (block, d) => {
     const o = (n: number) => ({ ticks: 2, blocks: [{ pos: [0, 1, 0], block }] as Fixture['blocks'], inputs: [], expect: [], queue: [at(2, one([0, 1, 0], { block }, n))], orderTotal: 1 })
