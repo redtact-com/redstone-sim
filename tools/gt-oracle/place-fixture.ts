@@ -2,8 +2,9 @@
 // 撮った結果を conformance/<版>/ に置く (#449)。
 //
 // 使い方:
-//   npx tsx tools/gt-oracle/place-fixture.ts --run <作業フォルダ a> --same <作業フォルダ b> [--check | --replace]
-//     … run.sh --twice で撮った 2 回を確かめて、新しい名前の fixture を書く
+//   npx tsx tools/gt-oracle/place-fixture.ts --run <作業フォルダ a> --same <作業フォルダ b> [--solo <フォルダ>] [--check | --replace]
+//     … run.sh --twice で撮った 2 回 (2 回目は逆順) を確かめて、新しい名前の fixture を書く
+//       --solo    … run.sh --solo が作ったフォルダ (下に名前ごとの作業フォルダがある)。予約の列を書く名前の分が要る
 //       --check   … 何も書かず、置いてある物と同じかだけを見る (撮り直しの確かめ)。違えば差を出して終了コード 1
 //       --replace … 置いてある物と違う時に上書きする。これが無ければ、違う物が 1 本でもあれば何も書かずに止まる
 //   npx tsx tools/gt-oracle/place-fixture.ts --sync-text [--version 26.3]
@@ -14,6 +15,9 @@
 //   - fixtures/ (to-fixture.ts が手元で見るために書いた物) は使わない。結果 (results/) と計画 (plan.json) から作り直す。
 //     前に写した物が残っていても、それを置くことは無い
 //   - 確かめが 1 つでも通らなければ、何も書かない
+//   - 予約の列 (queue と orderTotal) は、一覧 (committed.ts の QUEUE_NAMES) の名前だけが持つ。ほかの名前の列は捨てる。
+//     置いてある物に足す時は、ほかの「比べる」欄が全部同じことを求める
+//   - 予約の列を書く時 (新しく置く・足す・上書きする) は、2 回・逆順・1 本だけの 3 つが同じことを求める
 //   - 撮り直しても「比べる」欄が同じなら、ファイルを書き換えない。generated.at・startGameTime・generated.oracle.commit だけの
 //     違いで blob が変わると、写した側 (redstone-engine) と突き合わせられなくなる
 // ============================================================
@@ -23,10 +27,12 @@ import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Fixture } from '../../packages/sim/test/fixture-runner.js'
 import { diffAgainstBaseline, diffRawBoards, diffRuns, rawBoard, rawBoards, type DiffRow } from './compare.js'
-import { checkFixture, conformanceDir, definitionMismatch, draftRow, isVisible, readBaseline, readDefinition, trackedFiles } from './committed.js'
+import { checkFixture, conformanceDir, definitionMismatch, draftRow, isVisible, QUEUE_NAMES, readBaseline, readDefinition, trackedFiles } from './committed.js'
 import { buildPlan, resolveDefinition, unsupported, type Plan, type PlanFixture } from './gen-datapack.js'
 import { decideProvenance, readProvenance, repoRoot, type RunProvenance } from './provenance.js'
-import { fixtureText, readRun, resultToFixture, type OracleFixture, type OracleResult, type OracleRunSummary } from './to-fixture.js'
+import {
+  firstQueueDiff, fixtureText, queueProblems, readRun, resultToFixture, type OracleFixture, type OracleResult, type OracleRunSummary,
+} from './to-fixture.js'
 
 /**
  * use の結果が Success でないのが正しい物 (実機の答え)。ここに名指しした物のほかは、Success でなければ止まる。
@@ -38,10 +44,19 @@ export const USE_RESULTS: Readonly<Record<string, readonly string[]>> = {
   'trapdoor-desync': ['Success', 'Pass', 'Success', 'Success'],
 }
 
+/**
+ * 前の 1 本の最後の tick から、次の 1 本を置くまでの gameTime の間。トーチの消灯の記録 (60 を超えるまで残る。
+ * docs/vanilla/08 §4.1.5) が、同じ座標のトーチへ持ち越されないように、Driver.java の GAP_TICKS が空ける
+ */
+export const GAP_TICKS = 61
+
 export interface PlaceOptions {
   root: string
   runDir: string
   sameDir: string
+  soloDir?: string
+  /** 予約の列を持つ名前。試験では本物の一覧でなく、ここへ渡す */
+  queueNames: readonly string[]
   check: boolean
   replace: boolean
 }
@@ -85,8 +100,11 @@ function runProblems(root: string, a: Run, b: Run): string[] {
   if (now.captureHash !== a.provenance.captureHash) out.push('撮った後に採取系の中身が変わっている (撮り直す)')
   if (now.commit !== a.provenance.commit) out.push(`採取系の commit が、撮った時 ${a.provenance.commit} と今 ${now.commit} で違う (撮り直す)`)
   // 計画
-  if (!same(a.plan.fixtures, b.plan.fixtures)) out.push('2 つの run の計画 (定義) が違う')
+  const byName = (p: Plan) => [...p.fixtures].sort((x, y) => (x.name < y.name ? -1 : 1))
+  if (!same(byName(a.plan), byName(b.plan))) out.push('2 つの run の計画 (定義) が違う')
   const names = a.plan.fixtures.map(f => f.name)
+  // 同じ順の 2 回では、前の 1 本からの持ち越しに気づけない
+  if (!same(b.plan.fixtures.map(f => f.name), [...names].reverse())) out.push('2 回目の計画の並びが、1 回目のちょうど逆でない (run.sh --twice で撮る)')
   if (names.length === 0) out.push('計画に 1 本も無い')
   const dup = names.find((n, i) => names.indexOf(n) !== i)
   if (dup) out.push(`計画に同じ名前が 2 つある: ${dup}`)
@@ -99,6 +117,41 @@ function runProblems(root: string, a: Run, b: Run): string[] {
       out.push(`${f.name}: ${e instanceof Error ? e.message : String(e)}`)
     }
   }
+  return out
+}
+
+/** 前の 1 本との間が、どこも GAP_TICKS 以上あいているか */
+export function gapProblems(run: Pick<Run, 'plan' | 'results'>): string[] {
+  const out: string[] = []
+  run.plan.fixtures.forEach((def, i) => {
+    const prev = run.plan.fixtures[i - 1]
+    const [before, result] = [prev && run.results.get(prev.name), run.results.get(def.name)]
+    if (!before || !result) return
+    const gap = result.placedGameTime - (before.startGameTime + prev.ticks)
+    if (!(gap >= GAP_TICKS)) out.push(`${def.name}: 前の ${prev.name} の最後の tick から置くまでが ${gap} gt (${GAP_TICKS} 以上のはず)`)
+  })
+  return out
+}
+
+/** 1 本だけで撮った run が、まとめて撮った a と同じ採取系・同じ定義で、別の起動で、同じ結果か。others は ほかの run の runId */
+function soloProblems(solo: Run, a: Run, others: ReadonlySet<string>): string[] {
+  const label = `1 本だけの ${basename(solo.dir)}`
+  const out: string[] = []
+  const bad = (m: string) => { out.push(`${label}: ${m}`) }
+  if (solo.plan.fixtures.length !== 1) {
+    bad(`計画が 1 本でない (${solo.plan.fixtures.length} 本)`)
+    return out
+  }
+  if (others.has(solo.provenance.runId)) bad('ほかの run と同じ起動 (runId が同じ)')
+  for (const k of ['commit', 'captureHash', 'image', 'mc'] as const) if (solo.provenance[k] !== a.provenance[k]) bad(`${k} が --run と違う`)
+  for (const p of solo.provenance.problems) bad(`撮った時に ${p}`)
+  const def = solo.plan.fixtures[0]
+  const wanted = a.plan.fixtures.find(f => f.name === def.name)
+  if (!wanted || solo.plan.mc !== a.plan.mc || !same(wanted, def)) bad(`${def.name} の計画 (定義) が --run と違う`)
+  const result = solo.results.get(def.name)
+  for (const p of resultProblems(def, result, solo.summary)) bad(p)
+  if (result) for (const p of queueProblems(def, result)) bad(p)
+  for (const d of diffRuns(def.name, a.results.get(def.name), result)) bad(`${def.name} の結果が --run と違う (tick ${d.tick ?? '-'} の ${d.what}: ${d.a} / ${d.b})`)
   return out
 }
 
@@ -162,7 +215,15 @@ export function fixtureDiff(committed: Fixture, rebuilt: Fixture): string[] {
   if (same(a.blocks, b.blocks) && !same(a.expect, b.expect)) {
     for (const r of diffAgainstBaseline(committed, rebuilt).slice(0, 10)) out.push(`tick ${r.tick} の ${r.pos}: 置いてある物 ${r.expected}・撮った物 ${r.actual}`)
   }
+  const q = committed.queue && rebuilt.queue ? firstQueueDiff(committed.queue, rebuilt.queue) : null
+  if (q) out.push(`tick ${q.tick} の予約 ${q.key}: 置いてある物 ${q.a}・撮った物 ${q.b}`)
   return out.length > 0 ? out : ['キーの並びが違う']
+}
+
+/** 予約の列を外す。一覧に無い名前は、撮った列を捨てる */
+function withoutQueue<T extends Fixture>(fx: T): T {
+  const { queue: _q, orderTotal: _t, ...rest } = fx
+  return rest as T
 }
 
 const placedNames = (dir: string) =>
@@ -182,9 +243,12 @@ export function placeFixtures(o: PlaceOptions): PlaceResult {
 
   let a: Run
   let b: Run
+  const solos: Run[] = []
   try {
     a = loadRun(o.runDir)
     b = loadRun(o.sameDir)
+    const soloDir = o.soloDir
+    if (soloDir !== undefined) for (const n of readdirSync(soloDir).filter(isVisible).sort()) solos.push(loadRun(join(soloDir, n)))
   } catch (e) {
     return stop([e instanceof Error ? e.message : String(e)])
   }
@@ -211,8 +275,14 @@ export function placeFixtures(o: PlaceOptions): PlaceResult {
     const rb = b.results.get(def.name)
     for (const [r, result] of [[a, ra], [b, rb]] as const) {
       problems.push(...resultProblems(def, result, r.summary).map(p => `${basename(r.dir)}: ${p}`))
+      if (result && !result.error) problems.push(...queueProblems(def, result).map(p => `${basename(r.dir)}: ${p}`))
     }
     for (const d of diffRuns(def.name, ra, rb)) problems.push(`${def.name}: 2 回の結果が違う (tick ${d.tick ?? '-'} の ${d.what}: ${d.a} / ${d.b})`)
+  }
+  for (const r of [a, b]) problems.push(...gapProblems(r).map(p => `${basename(r.dir)}: ${p}`))
+  for (const s of solos) {
+    const others = [a, b, ...solos].filter(r => r !== s).map(r => r.provenance.runId)
+    problems.push(...soloProblems(s, a, new Set(others)))
   }
   if (problems.length > 0) return stop(problems)
 
@@ -220,7 +290,8 @@ export function placeFixtures(o: PlaceOptions): PlaceResult {
   const made = new Map<string, OracleFixture>()
   for (const def of a.plan.fixtures) {
     try {
-      const { fixture, settle } = resultToFixture(def, a.results.get(def.name)!, { at: a.provenance.at, commit: a.provenance.commit! })
+      const { fixture: full, settle } = resultToFixture(def, a.results.get(def.name)!, { at: a.provenance.at, commit: a.provenance.commit! })
+      const fixture = o.queueNames.includes(def.name) ? full : withoutQueue(full)
       for (const d of settle) problems.push(`${def.name}: settle 照合が合わない (${d.pos}: 定義 ${d.authored}・実機 ${d.settled})`)
       for (const r of [a, b]) {
         const raw = rawMismatch(fixture, r.results.get(def.name)!)
@@ -237,6 +308,7 @@ export function placeFixtures(o: PlaceOptions): PlaceResult {
 
   // 置いてある物と比べる
   const toWrite: string[] = []
+  const added: string[] = []
   const differ: string[] = []
   for (const [name, fixture] of made) {
     const path = join(dir, `${name}.json`)
@@ -245,7 +317,16 @@ export function placeFixtures(o: PlaceOptions): PlaceResult {
       continue
     }
     let diff: string[]
-    try { diff = fixtureDiff(JSON.parse(readFileSync(path, 'utf-8')) as Fixture, fixture) } catch { diff = ['置いてある物を JSON として読めない'] }
+    try {
+      const old = JSON.parse(readFileSync(path, 'utf-8')) as Fixture
+      // 予約の列を足すだけの物。ほかの「比べる」欄が 1 つでも違えば、足さずに違いとして出す
+      if (!o.check && fixture.queue && !old.queue && fixtureDiff(old, withoutQueue(fixture)).length === 0) {
+        toWrite.push(name)
+        added.push(name)
+        continue
+      }
+      diff = fixtureDiff(old, fixture)
+    } catch { diff = ['置いてある物を JSON として読めない'] }
     if (diff.length === 0) continue
     differ.push(...diff.map(d => `${name}: ${d}`))
     if (o.replace) toWrite.push(name)
@@ -254,13 +335,18 @@ export function placeFixtures(o: PlaceOptions): PlaceResult {
     return stop([...differ, o.check ? '置いてある物と違う' : '置いてある物と違う。確かめたうえで上書きするなら --replace を付ける'])
   }
 
+  const alone = new Set(solos.map(s => s.plan.fixtures[0].name))
+  const unsure = toWrite.filter(n => made.get(n)!.queue && !alone.has(n))
+  if (unsure.length > 0) return stop([`予約の列を書く物に、1 本だけで撮った結果が無い (run.sh --solo で撮り、--solo で渡す): ${unsure.join('・')}`])
+
   if (!o.check) {
     mkdirSync(dir, { recursive: true })
     for (const name of toWrite) writeFileSync(join(dir, `${name}.json`), fixtureText(made.get(name)!))
   }
   lines.push(`${made.size} 本: ${o.check ? '' : `書いた ${toWrite.length} 本・`}同じ (書き換えない) ${made.size - toWrite.length} 本`)
+  if (added.length > 0) lines.push(`予約の列を足した (ほかの「比べる」欄は同じ) ${added.length} 本: ${added.join('・')}`)
   if (toWrite.length > 0) {
-    lines.push('仕分けの表の行 (群・理由・判定を書いて、README.md に足す):')
+    lines.push('仕分けの表の行 (群・理由・判定を書いて、README.md に足す。予約の列を足しただけの物は、字の変わる欄だけを直す):')
     for (const name of toWrite) lines.push(draftRow(name, made.get(name)!, readBaseline(o.root, name)))
   }
   return { code: 0, lines, written: toWrite }
@@ -290,26 +376,27 @@ export function syncText(root: string, version: string): PlaceResult {
   return { code: 0, lines: [written.length === 0 ? `${names.length} 本: description は全部、定義と同じ` : `${names.length} 本のうち ${written.length} 本の description を定義に合わせた: ${written.join('・')}`], written }
 }
 
-const USAGE = '使い方: npx tsx tools/gt-oracle/place-fixture.ts --run <作業フォルダ a> --same <作業フォルダ b> [--check | --replace] | --sync-text [--version 26.3]'
+const USAGE = '使い方: npx tsx tools/gt-oracle/place-fixture.ts --run <作業フォルダ a> --same <作業フォルダ b> [--solo <フォルダ>] [--check | --replace] | --sync-text [--version 26.3]'
 
 /** 引数を読んで動かす。試験からも呼ぶ */
-export function run(args: readonly string[], root: string): PlaceResult {
+export function run(args: readonly string[], root: string, queueNames: readonly string[] = QUEUE_NAMES): PlaceResult {
   const values = new Map<string, string>()
   const flags = new Set<string>()
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
-    if (['--run', '--same', '--version'].includes(arg) && args[i + 1] !== undefined) values.set(arg, args[++i])
+    if (['--run', '--same', '--solo', '--version'].includes(arg) && args[i + 1] !== undefined) values.set(arg, args[++i])
     else if (['--check', '--replace', '--sync-text'].includes(arg)) flags.add(arg)
     else return { code: 2, lines: [`読めない引数: ${arg}`, USAGE], written: [] }
   }
   if (flags.has('--sync-text')) {
-    if (flags.size > 1 || values.has('--run') || values.has('--same')) return { code: 2, lines: [USAGE], written: [] }
+    if (flags.size > 1 || values.has('--run') || values.has('--same') || values.has('--solo')) return { code: 2, lines: [USAGE], written: [] }
     return syncText(root, values.get('--version') ?? '26.3')
   }
   const runDir = values.get('--run')
   const sameDir = values.get('--same')
-  if (!runDir || !sameDir || values.has('--version') || (flags.has('--check') && flags.has('--replace'))) return { code: 2, lines: [USAGE], written: [] }
-  return placeFixtures({ root, runDir, sameDir, check: flags.has('--check'), replace: flags.has('--replace') })
+  const soloDir = values.get('--solo')
+  if (!runDir || !sameDir || values.has('--version') || (flags.has('--check') && (flags.has('--replace') || soloDir))) return { code: 2, lines: [USAGE], written: [] }
+  return placeFixtures({ root, runDir, sameDir, soloDir, queueNames, check: flags.has('--check'), replace: flags.has('--replace') })
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

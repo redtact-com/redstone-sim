@@ -5,13 +5,36 @@ Java 版 26.3 の実機で撮った fixture の置き場です。採取系は to
 
 ## 読む人へ
 
-- 形式は 1.21.1 の fixture と同じで、`startGameTime` と `generated.oracle` だけが多い。
+- 形式は 1.21.1 の fixture と同じで、`startGameTime` と `generated.oracle` が多い。予約の列を撮った物だけは、`queue` と `orderTotal` も持つ (下の「予約の列」)。
   - `startGameTime`: 0 以上の整数。tick t (t ≧ 0) の gameTime は `startGameTime + t` で、tick -1 は tick 0 と同じ
   - `generated.oracle.commit`: 採取系の commit (develop の 40 桁)。採取系の範囲は tools/gt-oracle/provenance.ts の CAPTURE_PATHS
 - **同じ tick の入力は、`inputs` の並びのまま続けて入れた**。同じ tick では、コマンド (setblock・item・summon・kill) を use より先に書いてある。
-- tick の規約は tools/mc-harness/README.md と同じ (state[t] は tick t の全相の後、tick t の入力の直後)。比べているのは tick の境目の盤面だけで、tick の中の順は見ていない (R18 の O4・O5)。
+- tick の規約は tools/mc-harness/README.md と同じ (state[t] は tick t の全相の後、tick t の入力の直後)。比べているのは、tick の境目の盤面と、持つ物は予約の列だけで、tick の中の順 (ブロックイベント・近隣更新) は見ていない (R18 の O5)。
 - `description` は定義の文のままで、sim やハーネスについての文は古いことがある。`skipUntil`・`skipReason` は写していない (1.21.1 の TS の事情なので)。
 - docs (読む用の Web) からはまだ引けない。`[実機 26.3: 名前]` の印は、今の生成器では 1.21.1 の置き場を引く。
+
+## 予約の列 (queue と orderTotal)
+
+予約 tick の列を、tick の境目ごとに撮った物です (#456)。持つのは `tools/gt-oracle/committed.ts` の一覧 (`QUEUE_NAMES`) の名前だけです。
+
+```json
+  "queue": [
+    {"tick": 3, "entries": [
+      {"pos": [1, 1, 0], "block": "redstone_lamp", "delay": 4, "priority": 0, "order": 0}
+    ]}
+  ],
+  "orderTotal": 2,
+```
+
+- `queue` が無い = 撮っていない (比べない)。`[]` = 撮ったが 1 件も無い (全 tick 0 件と比べる)。
+- 項目は `{tick, entries}`。`tick` は 0〜ticks の昇順で、重なりなし。負の tick は、`entries` が空でも断る。`entries` は 1 件以上。**書いていない tick は 0 件で、前の tick の列を引き継がない。** 列は `expect` と同じ境目 (tick t の全相の後、tick t の入力の直後) の物。
+- 1 件は `{pos, block か fluid の一方だけ, delay, priority, order}`。`block` と `fluid` は予約した種類 (名前空間・プロパティなし) で、**今そこにあるブロックとは限らない** (壊しても予約は残る。docs/vanilla/02 §5.3)。`delay` は 1 以上 (32 ビットの整数まで)、`priority` は -3〜3、`order` は 0 以上 (2^53 − 1 まで)。
+- 鍵は (pos, block か fluid かの別, 名前) で、1 つの列で重ならない。**並びは比べない** (書く並びは発火の順: delay → block が先で fluid が後 → priority → order)。
+- `delay` は残り遅延 (発火 tick − その tick の gameTime)。tick t の `delay` d は、tick t + d の予約 tick の相で走る。
+- `order` は予約順の番号で、**両側とも「初めて空でなくなった列の最小の番号」を引いて比べる**。番号はブロックと流体で共有するので、基準は 2 つを合わせた列で決める。生の番号は撮るたびに変わるので、書いてある値は引いた後の物。
+- `orderTotal` は `queue` と 1 組。fixture 1 本で使った番号の数 (回し終えたカウンター − 回し始めの値) で、重複で捨てられた予約の分を含む。**最後に入った予約より後で捨てられた予約は、列に出ない (orderTotal には出る)。連鎖の中の位置は、どちらにも出ない。**
+- `fluid` を持つ物は、流体の予約が無いエンジンでは回せない。実行器は、回す前に名前で断る。
+- 初めの盤面 (tick -1) に予約が残る物は、読む側が再現できないので置かない。溶岩・ソウルサンドかマグマの真上の水源・初めから回るクロックは、初めの盤面に書かず、tick 0 以降の入力で置く (動かす)。
 
 ## 合否に使えるか
 
@@ -25,7 +48,7 @@ Java 版 26.3 の実機で撮った fixture の置き場です。採取系は to
 | 採取系 (26.3 の側) | 26.3 のオラクルの誤りと分かった | 置かない (直して撮り直す。置くと試験が落ちる) |
 
 - 26.3 で差が出た名前は、判定によらず、1.21.1 の写しを合否に使わない。
-- expect をエンジンに合わせて書き換えない。合わない時は、エンジンか docs/vanilla のメモを疑う。
+- expect・queue・orderTotal をエンジンに合わせて書き換えない。合わない時は、エンジンか docs/vanilla のメモを疑う。
 
 ## 仕分けの表
 

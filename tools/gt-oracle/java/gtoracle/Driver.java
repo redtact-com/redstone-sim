@@ -46,7 +46,10 @@ import net.minecraft.world.phys.AABB;
 //   (8 tick 待つ)
 //   tick -1 を撮る → tick 0 の入力 → tick 0 を撮る
 //   tick t の入力 → tick t を撮る (t = 1..ticks)
-//   書き出す → 掃除
+//   書き出す → 掃除 → (GAP_TICKS たつまで次を始めない)
+//
+// 盤面と一緒に、予約の列 (Queues) も毎 tick 読む。予約順のカウンターは、読むと 1 進むので、
+// tick -1 の列を読む前と、最後の tick の列を読んだ後の 2 回だけ読む (この 2 か所なら、列の番号の差は変わらない)。
 //
 // 落とし穴への対処 (R18 §4.5):
 // - 同じ tick の処理の順が決まらない: runAtTickTime の登録表は順が決まらないので使わず、
@@ -55,6 +58,7 @@ import net.minecraft.world.phys.AABB;
 // - テストの位置が乱数: 回路はテストの構造物に置かず、fixture の絶対座標に置く
 //   (ダストの更新先の集合の順は絶対座標で決まる。docs/research/09)
 // - gameTime の位相: tick -1 を撮った時点の gameTime を結果に書く
+// - 前の 1 本の名残り: トーチの消灯の記録はワールドごとに残り、同じ座標のトーチへ持ち越される。掃除では消せないので、間をあける
 // - 1 本の中で例外が出ても、記録して次の fixture へ進む。最後にまとめてテストの成否を決める
 final class Driver {
    /** settle の後に進める tick 数。今のハーネスの tick step 8 と同じ */
@@ -67,6 +71,11 @@ final class Driver {
    /** 掃除の余白。今のハーネス (dump.sc の fx_setup) と同じく横 8・縦 6 */
    static final int PAD_XZ = 8;
    static final int PAD_Y = 6;
+   /**
+    * 掃除してから次の 1 本を始めるまでの tick 数。トーチの消灯の記録は、60 を超えてたつと捨てられる
+    * (docs/vanilla/08 §4.1.5)。place-fixture.ts の GAP_TICKS が、結果からこの間を確かめる
+    */
+   static final int GAP_TICKS = 61;
    /**
     * 掃除と設置の書き込みのフラグ。/setblock の strict と同じ組み合わせ (26.3 SetBlockCommand.setBlock):
     * クライアントへ送る・形状更新をしない・ドロップしない・BlockEntity の後始末をしない・設置フックを呼ばない。
@@ -104,6 +113,9 @@ final class Driver {
       int t;
       long startGameTime;
       long placedGameTime;
+      /** 予約順のカウンターの 2 回の読み (tick -1 の列の前・最後の tick の列の後)。読んでいなければ -1 */
+      long counterStart = -1L;
+      long counterEnd = -1L;
 
       Run(final JsonObject def) {
          this.def = def;
@@ -127,6 +139,8 @@ final class Driver {
    private final long firstCallNanos = System.nanoTime();
    private int next;
    private Run cur;
+   /** 前の 1 本を掃除した gameTime */
+   private long clearedAt;
    private boolean finished;
    private String runError;
    private int failedFixtures;
@@ -184,6 +198,9 @@ final class Driver {
          }
          if (this.next >= this.fixtures.size()) {
             this.finishAll();
+            return;
+         }
+         if (this.next > 0 && this.level.getGameTime() - this.clearedAt < GAP_TICKS) {
             return;
          }
          this.begin(this.fixtures.get(this.next++));
@@ -358,6 +375,13 @@ final class Driver {
       snap.addProperty("tick", tick);
       snap.addProperty("gameTime", this.level.getGameTime());
       snap.add("blocks", blocks);
+      if (tick == -1) {
+         run.counterStart = this.level.nextSubTickCount();
+      }
+      Queues.record(this.level, chunks(run.clearBox), snap);
+      if (tick == run.ticks) {
+         run.counterEnd = this.level.nextSubTickCount();
+      }
       run.snapshots.add(snap);
    }
 
@@ -371,6 +395,12 @@ final class Driver {
       result.addProperty("dataVersion", dataVersion);
       result.addProperty("placedGameTime", run.placedGameTime);
       result.addProperty("startGameTime", run.startGameTime);
+      if (run.counterStart >= 0L) {
+         result.addProperty("counterStart", run.counterStart);
+      }
+      if (run.counterEnd >= 0L) {
+         result.addProperty("counterEnd", run.counterEnd);
+      }
       result.addProperty("chunkWaitTicks", run.waited);
       result.addProperty("chunkWaitMs", run.chunkWaitMs);
       result.addProperty("wallMs", wallMs);
@@ -389,6 +419,7 @@ final class Driver {
       // 次の 1 本に残骸を残さない。キューも一緒に消す
       try {
          this.clear(run.clearBox);
+         this.clearedAt = this.level.getGameTime();
       } catch (Throwable e) {
          this.runError = "掃除に失敗: " + describe(e);
       }

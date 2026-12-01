@@ -7,7 +7,7 @@ import { runFixtureOnSim, type Fixture } from '../../packages/sim/test/fixture-r
 import { rawBoards, type RawBoard } from './compare.js'
 import { checkCommitted, committedVersions, loadCommitted, TABLE_HEADER, trackedFiles } from './committed.js'
 import { buildPlan, resolveDefinition, type PlanFixture } from './gen-datapack.js'
-import { resultProblems, run, USE_RESULTS, type PlaceResult } from './place-fixture.js'
+import { GAP_TICKS, gapProblems, resultProblems, run, USE_RESULTS, type PlaceResult } from './place-fixture.js'
 import { CAPTURE_PATHS, commitLabel, decideProvenance, git as gitBare, PROVENANCE_FILE, repoRoot, stampRun, type RunProvenance } from './provenance.js'
 import { fixtureText, type OracleFixture, type OracleResult, type OracleRunSummary } from './to-fixture.js'
 
@@ -94,6 +94,19 @@ function boardsOf(name: string): RawBoard[] {
   return [rawBoards(fx)[0], ...runFixtureOnSim(fx)]
 }
 
+/** 26.3 で撮った予約の列 [tick, 座標, 種類, 残り遅延, 優先度, 番号] と、番号の合計 */
+type Row = [tick: number, pos: [number, number, number], block: string, delay: number, priority: number, order: number]
+const QUEUES: Record<string, { rows: Row[]; total: number }> = {
+  [LAMP]: { rows: [10, 11, 12, 13].map((t): Row => [t, [4, 1, 0], 'redstone_lamp', 14 - t, 0, 0]), total: 14 },
+  [PRIO]: {
+    rows: [
+      ...[3, 4, 5, 6].map((t): Row => [t, [-2, 1, -15], 'redstone_lamp', 7 - t, 0, 0]),
+      ...[5, 6].map((t): Row => [t, [-1, 1, -16], 'repeater', 7 - t, -1, 2]),
+      ...[7, 8, 9, 10].map((t): Row => [t, [-2, 1, -15], 'redstone_lamp', 11 - t, 0, 4]),
+    ], total: 7,
+  },
+}
+
 /** 本物と同じ形の run のフォルダを作る */
 const decide = (at = '2026-12-01T00:00:00.000Z') => decideProvenance(root, { mc: '26.3', image: IMAGE, defaultImage: IMAGE, at })
 function makeRun(label: string, names: readonly string[], start: number, provenance = decide()): void {
@@ -101,17 +114,29 @@ function makeRun(label: string, names: readonly string[], start: number, provena
   mkdirSync(join(dir, 'results'), { recursive: true })
   const plan = buildPlan('26.3', names.map(n => resolveDefinition(n, root)))
   writeFileSync(join(dir, 'plan.json'), JSON.stringify(plan))
+  // 生の番号は run ごとに違う所から始まる。1 本ごとの間は、ちょうど GAP_TICKS
+  let time = start
+  let counter = start * 10
   for (const def of plan.fixtures) {
+    const { rows, total } = QUEUES[def.name]
     const result: OracleResult = {
-      name: def.name, oracle: 'gt-oracle', mc: '26.3', dataVersion: 5023, placedGameTime: start - 8, startGameTime: start,
+      name: def.name, oracle: 'gt-oracle', mc: '26.3', dataVersion: 5023, placedGameTime: time - 8, startGameTime: time,
+      counterStart: counter, counterEnd: counter + total + 1,
       chunkWaitTicks: 0, chunkWaitMs: 0, wallMs: 1,
-      inputs: def.inputs.map(i => ({ tick: i.tick, action: i.action, pos: i.pos, result: 'Success', consumesAction: true, gameTime: start + i.tick })),
-      ticks: boardsOf(def.name).map((b, i) => ({
-        tick: i - 1, gameTime: start + Math.max(i - 1, 0),
-        blocks: Object.fromEntries([...b].map(([k, v]) => [k, `minecraft:${v}`])),
-      })),
+      inputs: def.inputs.map(i => ({ tick: i.tick, action: i.action, pos: i.pos, result: 'Success', consumesAction: true, gameTime: time + i.tick })),
+      ticks: boardsOf(def.name).map((b, i) => {
+        const queue = rows.filter(([t]) => t === i - 1)
+          .map(([, pos, block, delay, priority, order]) => ({ pos, block: `minecraft:${block}`, delay, priority, order: order + counter + 1 }))
+        return {
+          tick: i - 1, gameTime: time + Math.max(i - 1, 0),
+          blocks: Object.fromEntries([...b].map(([k, v]) => [k, `minecraft:${v}`])),
+          queue, levelTicks: queue.length, packedTicks: 0,
+        }
+      }),
     }
     writeFileSync(join(dir, 'results', `${def.name}.json`), JSON.stringify(result))
+    time += def.ticks + GAP_TICKS + 8
+    counter += total + 2
   }
   const summary: OracleRunSummary = {
     oracle: 'gt-oracle', mc: '26.3', dataVersion: 5023, bootMs: start, driveMs: 1, enabledFeatures: ['minecraft:vanilla'], gameRules: {},
@@ -120,14 +145,23 @@ function makeRun(label: string, names: readonly string[], start: number, provena
   writeFileSync(join(dir, 'results', '_run.json'), JSON.stringify(summary))
   stampRun(provenance, dir)
 }
-/** run.sh --twice と同じく、出どころは 1 回だけ決める */
+/** run.sh --twice と同じく、出どころは 1 回だけ決め、2 回目は逆の順で撮る */
 const twice = (names: readonly string[] = [LAMP, PRIO], prefix = '', start = 100): void => {
   const provenance = decide()
   makeRun(`${prefix}a`, names, start, provenance)
-  makeRun(`${prefix}b`, names, start + 57, provenance)
+  makeRun(`${prefix}b`, [...names].reverse(), start + 57, provenance)
 }
-const place = (...flags: string[]) => run(['--run', dirOf('a'), '--same', dirOf('b'), ...flags], root)
-const place2 = (...flags: string[]) => run(['--run', dirOf('2a'), '--same', dirOf('2b'), ...flags], root)
+/** run.sh --solo と同じく、1 本ずつ別の起動で撮る */
+const solo = (names: readonly string[] = [LAMP, PRIO], prefix = '', start = 4000): string => {
+  const provenance = decide()
+  names.forEach((n, i) => makeRun(`${prefix}solo/${n}`, [n], start + i, provenance))
+  return dirOf(`${prefix}solo`)
+}
+/** 一覧 (QUEUE_NAMES) の代わり。試験ごとに決める */
+let queueNames: string[] = []
+beforeEach(() => { queueNames = [] })
+const place = (...flags: string[]) => run(['--run', dirOf('a'), '--same', dirOf('b'), ...flags], root, queueNames)
+const place2 = (...flags: string[]) => run(['--run', dirOf('2a'), '--same', dirOf('2b'), ...flags], root, queueNames)
 
 /** run の JSON を書き換える */
 function edit<T>(label: string, file: string, f: (v: T) => void): void {
@@ -138,6 +172,9 @@ function edit<T>(label: string, file: string, f: (v: T) => void): void {
 }
 const both = <T>(file: string, f: (v: T) => void): void => { edit('a', file, f); edit('b', file, f) }
 const RESULT = `results/${LAMP}.json`
+/** 計画と _run.json の 1 本分。2 回目は逆の順なので、番号でなく名前で引く */
+const of = <T extends { name: string }>(v: { fixtures: T[] }, name = LAMP): T => v.fixtures.find(f => f.name === name)!
+type PlanFile = { fixtures: PlanFixture[] }
 
 const placedFiles = () => {
   const dir = join(root, 'conformance', '26.3')
@@ -156,6 +193,7 @@ describe('置く', () => {
     twice()
     const r = place()
     expect(r.lines.join('\n')).toContain('書いた 2 本')
+    expect(r.lines.join('\n')).not.toContain('予約の列を足した (')
     expect(r.code).toBe(0)
     expect(r.written).toEqual([LAMP, PRIO])
     expect(Object.keys(placedFiles())).toEqual([`${LAMP}.json`, `${PRIO}.json`])
@@ -193,7 +231,7 @@ describe('置く', () => {
     expect(place().written).toEqual([LAMP])
     const before = readFileSync(placedPath(LAMP), 'utf-8')
     makeRun('2a', [LAMP, PRIO], 900, decide('2027-01-01T00:00:00.000Z'))
-    makeRun('2b', [LAMP, PRIO], 950, decide('2027-01-01T00:00:00.000Z'))
+    makeRun('2b', [PRIO, LAMP], 950, decide('2027-01-01T00:00:00.000Z'))
     const r = place2()
     expect(r.code).toBe(0)
     expect(r.written).toEqual([PRIO])
@@ -224,18 +262,19 @@ describe('撮った 2 回を確かめて、合わなければ止まる', () => {
       cpSync(join(dirOf('a'), 'results'), join(dirOf('b'), 'results'), { recursive: true })
     }],
     ['provenance.json が無い', /provenance\.json が無い/, () => unlinkSync(join(dirOf('b'), PROVENANCE_FILE))],
-    ['計画の定義が違う', /計画 \(定義\) が違う/, () => edit<{ fixtures: PlanFixture[] }>('b', 'plan.json', p => { p.fixtures.reverse() })],
+    ['計画の定義が違う', /2 つの run の計画 \(定義\) が違う/, () => edit<PlanFile>('b', 'plan.json', p => { of(p).ticks = 17 })],
+    ['2 回とも同じ順で撮った', /2 回目の計画の並びが、1 回目のちょうど逆でない/, () => edit<PlanFile>('b', 'plan.json', p => { p.fixtures.reverse() })],
     ['計画の名前が重なる', /同じ名前が 2 つ/, () => both<{ fixtures: PlanFixture[] }>('plan.json', p => { p.fixtures.push(p.fixtures[0]) })],
     ['計画が空', /計画に 1 本も無い/, () => both<{ fixtures: PlanFixture[] }>('plan.json', p => { p.fixtures = [] })],
-    ['撮った時の定義が今と違う', /撮った時の定義が、今の定義と違う/, () => both<{ fixtures: PlanFixture[] }>('plan.json', p => { p.fixtures[0].ticks = 17 })],
+    ['撮った時の定義が今と違う', /撮った時の定義が、今の定義と違う/, () => both<PlanFile>('plan.json', p => { of(p).ticks = 17 })],
     ['2 回とも同じ失敗', /lamp-off-delay: 失敗している: boom/, () => both<OracleResult>(RESULT, r => { r.error = 'boom' })],
-    ['_run.json で失敗', /成功になっていない/, () => both<OracleRunSummary>('results/_run.json', s => { s.fixtures[0].ok = false })],
+    ['_run.json で失敗', /成功になっていない/, () => both<OracleRunSummary>('results/_run.json', s => { of(s).ok = false })],
     ['run の失敗', /run が失敗している/, () => both<OracleRunSummary>('results/_run.json', s => { s.error = '掃除に失敗' })],
     ['_run.json が無い', /a: lamp-off-delay: _run\.json が無い/, () => { unlinkSync(join(dirOf('a'), 'results', '_run.json')) }],
     ['b だけ _run.json が無い', /b: lamp-off-delay: _run\.json が無い/, () => { unlinkSync(join(dirOf('b'), 'results', '_run.json')) }],
     ['b だけ run の失敗', /b: lamp-off-delay: run が失敗している: 掃除に失敗/, () => edit<OracleRunSummary>('b', 'results/_run.json', s => { s.error = '掃除に失敗' })],
-    ['b だけ 1 本の失敗', /b: lamp-off-delay: _run\.json で成功になっていない/, () => edit<OracleRunSummary>('b', 'results/_run.json', s => { s.fixtures[0].error = 'boom' })],
-    ['b だけ _run.json に名前が無い', /b: lamp-off-delay: _run\.json で成功になっていない/, () => edit<OracleRunSummary>('b', 'results/_run.json', s => { s.fixtures.shift() })],
+    ['b だけ 1 本の失敗', /b: lamp-off-delay: _run\.json で成功になっていない/, () => edit<OracleRunSummary>('b', 'results/_run.json', s => { of(s).error = 'boom' })],
+    ['b だけ _run.json に名前が無い', /b: lamp-off-delay: _run\.json で成功になっていない/, () => edit<OracleRunSummary>('b', 'results/_run.json', s => { s.fixtures = s.fixtures.filter(f => f.name !== LAMP) })],
     ['b だけ結果が無い', /b: lamp-off-delay: 結果が無い/, () => { unlinkSync(join(dirOf('b'), RESULT)) }],
     ['計画の版が違う', /計画の版 26\.2 が、撮った版 26\.3 と違う/, () => both<{ mc: string }>('plan.json', p => { p.mc = '26.2' })],
     ['撮れない入力を持つ定義', /lamp-off-delay: tick 2 の action step はまだ写していない/, () => {
@@ -243,7 +282,7 @@ describe('撮った 2 回を確かめて、合わなければ止まる', () => {
       const def = readJson<Fixture>(join(root, rel))
       def.inputs[0].action = 'step'
       write(root, rel, JSON.stringify(def))
-      both<{ fixtures: PlanFixture[] }>('plan.json', p => { p.fixtures[0].inputs[0].action = 'step' })
+      both<PlanFile>('plan.json', p => { of(p).inputs[0].action = 'step' })
     }],
     ['定義に知らない欄がある', /lamp-off-delay: 定義に知らない欄がある: note/, () => {
       const rel = `tools/gt-oracle/definitions/${LAMP}.json`
@@ -278,6 +317,17 @@ describe('撮った 2 回を確かめて、合わなければ止まる', () => {
       both<OracleResult>(RESULT, r => { r.ticks[0].blocks['0,0,0'] = 'minecraft:white_wool' })],
     ['範囲の外に出た', /見張り \(region\)/, () =>
       both<OracleResult>(RESULT, r => { for (const t of r.ticks) if (t.tick >= 17) t.blocks['99,0,0'] = 'minecraft:glass' })],
+    // 予約の列は、queue を書かない物 (一覧に無い名前) でも確かめる
+    ['tick -1 の列が空でない', /a: lamp-off-delay: tick -1 の列が空でない/, () => both<OracleResult>(RESULT, r => { r.ticks[0].levelTicks = 1 })],
+    ['b だけ予約の列の欄が無い', /b: lamp-off-delay: tick 3 に queue の欄が無い/, () => edit<OracleResult>('b', RESULT, r => { delete r.ticks[4].queue })],
+    ['b だけ背後で番号を使う物がある', /b: lamp-off-delay: 背後で予約順の番号を使う物がある/, () => edit<OracleResult>('b', RESULT, r => { r.counterStart!-- })],
+    ['2 回の予約の列が違う', /lamp-off-delay: 2 回の結果が違う \(tick 10 の 予約 4,1,0 の block redstone_lamp: 残り 4・優先度 0・番号 0 \/ 残り 4・優先度 -1・番号 0\)/, () =>
+      edit<OracleResult>('b', RESULT, r => { for (const t of r.ticks) for (const e of t.queue!) e.priority = -1 })],
+    ['2 回の番号の合計が違う', /lamp-off-delay: 2 回の結果が違う \(tick - の 番号の合計: 14 \/ 15\)/, () => edit<OracleResult>('b', RESULT, r => { r.counterEnd!++ })],
+    ['前の 1 本との間が足りない (1 回目)', /a: priority-on-vs-lamp: 前の lamp-off-delay の最後の tick から置くまでが 60 gt \(61 以上のはず\)/, () =>
+      edit<OracleResult>('a', `results/${PRIO}.json`, r => { r.placedGameTime-- })],
+    ['前の 1 本との間が足りない (2 回目)', /b: lamp-off-delay: 前の priority-on-vs-lamp の最後の tick から置くまでが 60 gt/, () =>
+      edit<OracleResult>('b', RESULT, r => { r.placedGameTime-- })],
   ]
   for (const [what, message, f] of stops) {
     it(what, () => {
@@ -285,6 +335,19 @@ describe('撮った 2 回を確かめて、合わなければ止まる', () => {
       expectStopped(f() ?? place(), message)
     })
   }
+  it('前の 1 本との間は、計画の並びで見る。1 本目には前が無い', () => {
+    const plan = buildPlan('26.3', [LAMP, PRIO].map(n => resolveDefinition(n, root)))
+    const at = (placedGameTime: number, startGameTime: number) => ({ placedGameTime, startGameTime }) as OracleResult
+    const gaps = (second: OracleResult) => gapProblems({ plan, results: new Map([[LAMP, at(92, 100)], [PRIO, second]]) })
+    expect(GAP_TICKS).toBe(61)
+    expect(gaps(at(100 + 18 + 61, 200))).toEqual([])
+    expect(gaps(at(100 + 18 + 60, 200))).toHaveLength(1)
+    expect(gaps(at(Number.NaN, 200))).toHaveLength(1)
+  })
+  it('間の長さは、採取系 (Driver.java) と同じ', () => {
+    const driver = readFileSync(join(repoRoot, 'tools/gt-oracle/java/gtoracle/Driver.java'), 'utf-8')
+    expect(driver).toContain(`static final int GAP_TICKS = ${GAP_TICKS};`)
+  })
   it('use の結果が Success でないのが正しい物は、名指しした物だけ', () => {
     for (const [name, results] of Object.entries(USE_RESULTS)) {
       const def = buildPlan('26.3', [resolveDefinition(name)]).fixtures[0]
@@ -317,6 +380,226 @@ describe('撮った 2 回を確かめて、合わなければ止まる', () => {
     const i = result.inputs.findIndex(x => x.action === 'setblock')
     result.inputs[i] = { ...result.inputs[i], command: { success: false } }
     expect(resultProblems(def, result, summary).join()).toContain('成功していない')
+  })
+})
+
+describe('予約の列', () => {
+  const placedText = (name: string) => readFileSync(placedPath(name), 'utf-8')
+  const queueOfPlaced = (name: string) => placed(name).queue
+  const without = (fx: OracleFixture) => { const { queue: _q, orderTotal: _t, startGameTime: _s, generated: _g, ...rest } = fx; return rest }
+  /** 2 回と 1 本だけを撮り、一覧に載せた物を置く */
+  const placeWithQueue = (names: string[], prefix = '') => {
+    queueNames = names
+    twice([LAMP, PRIO], prefix, prefix ? 300 : 100)
+    return (prefix ? place2 : place)('--solo', solo(names, prefix, prefix ? 6000 : 4000))
+  }
+
+  it('一覧に無い名前は、撮った列を捨てる', () => {
+    twice()
+    expect(place().code).toBe(0)
+    for (const n of [LAMP, PRIO]) expect([placed(n).queue, placed(n).orderTotal]).toEqual([undefined, undefined])
+  })
+  it('一覧の名前は、新しい物でも初めから持つ。書くのは基準を引いた番号', () => {
+    const r = placeWithQueue([PRIO])
+    expect(r.code, r.lines.join('\n')).toBe(0)
+    expect(r.written).toEqual([LAMP, PRIO])
+    expect([placed(LAMP).queue, placed(PRIO).orderTotal]).toEqual([undefined, 7])
+    expect(queueOfPlaced(PRIO)!.map(t => [t.tick, t.entries.map(e => [e.block, e.delay, e.priority, e.order])])).toEqual([
+      [3, [['redstone_lamp', 4, 0, 0]]], [4, [['redstone_lamp', 3, 0, 0]]],
+      [5, [['repeater', 2, -1, 2], ['redstone_lamp', 2, 0, 0]]], [6, [['repeater', 1, -1, 2], ['redstone_lamp', 1, 0, 0]]],
+      [7, [['redstone_lamp', 4, 0, 4]]], [8, [['redstone_lamp', 3, 0, 4]]], [9, [['redstone_lamp', 2, 0, 4]]], [10, [['redstone_lamp', 1, 0, 4]]],
+    ])
+    expect(placedText(PRIO)).toBe(fixtureText(placed(PRIO)))
+    expect(r.lines.join('\n')).not.toContain('予約の列を足した (')
+  })
+  it('予約の無い物は [] と 0 で持つ', () => {
+    queueNames = [LAMP]
+    twice()
+    solo([LAMP])
+    const none = (label: string) => edit<OracleResult>(label, RESULT, r => {
+      r.counterEnd = r.counterStart! + 1
+      for (const t of r.ticks) { t.queue = []; t.levelTicks = 0; if (t.tick >= 14) t.blocks['4,1,0'] = 'minecraft:redstone_lamp[lit=true]' }
+    })
+    for (const l of ['a', 'b', `solo/${LAMP}`]) none(l)
+    const r = place('--solo', dirOf('solo'))
+    expect(r.code, r.lines.join('\n')).toBe(0)
+    expect([placed(LAMP).queue, placed(LAMP).orderTotal]).toEqual([[], 0])
+  })
+
+  describe('置いてある物に足す', () => {
+    beforeEach(() => {
+      twice()
+      expect(place().code).toBe(0)
+    })
+    it('ほかの「比べる」欄が全部同じなら、列だけが増える。一覧に無い物は書き換えない', () => {
+      const [lamp, prio] = [placedText(LAMP), placed(PRIO)]
+      const r = placeWithQueue([PRIO], '2')
+      expect(r.code, r.lines.join('\n')).toBe(0)
+      expect(r.written).toEqual([PRIO])
+      expect(placedText(LAMP)).toBe(lamp)
+      expect(without(placed(PRIO))).toEqual(without(prio))
+      expect(placed(PRIO).orderTotal).toBe(7)
+      expect(Object.keys(placed(PRIO))).toEqual(['name', 'description', 'mcVersion', 'ticks', 'region', 'blocks', 'inputs', 'expect', 'queue', 'orderTotal', 'startGameTime', 'generated'])
+      expect(r.lines).toContain('予約の列を足した (ほかの「比べる」欄は同じ) 1 本: priority-on-vs-lamp')
+      // 日時や開始の gameTime は、列を撮った時の物に替わる
+      expect(placed(PRIO).startGameTime).not.toBe(prio.startGameTime)
+    })
+    it('仕分けの表の行も出す (置く・壊すを持つ物は、字の変わる欄がある)', () => {
+      expect(placeWithQueue([PRIO], '2').lines).toContain(`| ${PRIO}.json | (群) | — | 相手なし | (定義の出どころ #番号) | 一致 |`)
+    })
+    it('足した後は、撮り直しても書き換えない', () => {
+      placeWithQueue([PRIO], '2')
+      const before = placedFiles()
+      twice([LAMP, PRIO], '3', 900)
+      const again = (...flags: string[]) => run(['--run', dirOf('3a'), '--same', dirOf('3b'), ...flags], root, queueNames)
+      expect(again('--check').code).toBe(0)
+      // 書き換える物が無いので、1 本だけの run は要らない
+      expect(again().written).toEqual([])
+      expect(placedFiles()).toEqual(before)
+    })
+    it('ほかの「比べる」欄が違えば、足さずに止まる (expect)', () => {
+      const before = placedFiles()
+      queueNames = [LAMP]
+      twice([LAMP, PRIO], '2', 300)
+      solo([LAMP], '2', 6000)
+      const lamp = (r: OracleResult) => { for (const t of r.ticks) if (t.tick >= 16) t.blocks['3,1,0'] = 'minecraft:glass' }
+      for (const l of ['2a', '2b', `2solo/${LAMP}`]) edit<OracleResult>(l, RESULT, lamp)
+      const r = place2('--solo', dirOf('2solo'))
+      expectStopped(r, /lamp-off-delay: expect が違う/, before)
+      expect(r.lines.join('\n')).toContain('lamp-off-delay: queue が違う')
+    })
+    it('置いてある物の description が違っても、足さずに止まる', () => {
+      const fx = placed(PRIO)
+      writeFileSync(placedPath(PRIO), fixtureText({ ...fx, description: fx.description + '。' }))
+      expectStopped(placeWithQueue([PRIO], '2'), /priority-on-vs-lamp: description が違う/, placedFiles())
+    })
+    it('1 本だけの run が無ければ止まる (足す)', () => {
+      const before = placedFiles()
+      queueNames = [PRIO]
+      twice([LAMP, PRIO], '2', 300)
+      expectStopped(place2(), /1 本だけで撮った結果が無い .*: priority-on-vs-lamp$/m, before)
+    })
+    it('--check は、一覧の名前に列が無ければ終了コード 1 で、何も書かない', () => {
+      const before = placedFiles()
+      queueNames = [PRIO]
+      twice([LAMP, PRIO], '2', 300)
+      expectStopped(place2('--check'), /priority-on-vs-lamp: queue が違う\npriority-on-vs-lamp: orderTotal が違う/, before)
+    })
+  })
+
+  describe('置いてある列との比べ', () => {
+    beforeEach(() => { expect(placeWithQueue([PRIO]).code).toBe(0) })
+    const retake = (f?: (r: OracleResult) => void) => {
+      twice([LAMP, PRIO], '2', 300)
+      if (f) for (const l of ['2a', '2b']) edit<OracleResult>(l, `results/${PRIO}.json`, f)
+    }
+    const other = (r: OracleResult) => { for (const t of r.ticks) for (const e of t.queue!) if (e.block === 'minecraft:repeater') e.priority = -2 }
+    it('--check は、列の違いを最初の tick と鍵で出す', () => {
+      retake(other)
+      expectStopped(place2('--check'), /priority-on-vs-lamp: tick 5 の予約 -1,1,-16 の block repeater: 置いてある物 残り 2・優先度 -1・番号 2・撮った物 残り 2・優先度 -2・番号 2/, placedFiles())
+    })
+    it('--check は、番号の合計の違いも出す', () => {
+      retake(r => { r.counterEnd!++ })
+      expectStopped(place2('--check'), /priority-on-vs-lamp: orderTotal が違う/, placedFiles())
+    })
+    it('違えば、--replace が無ければ上書きせず、あっても 1 本だけの run を求める', () => {
+      retake(other)
+      const before = placedFiles()
+      expectStopped(place2(), /--replace を付ける/, before)
+      expectStopped(place2('--replace'), /1 本だけで撮った結果が無い .*: priority-on-vs-lamp$/m, before)
+      solo([PRIO], '2', 6000)
+      edit<OracleResult>(`2solo/${PRIO}`, `results/${PRIO}.json`, other)
+      const r = place2('--replace', '--solo', dirOf('2solo'))
+      expect(r.code, r.lines.join('\n')).toBe(0)
+      expect(queueOfPlaced(PRIO)![2].entries[0].priority).toBe(-2)
+    })
+    it('一覧から外すと、列を消すことになるので、--replace が無ければ止まる', () => {
+      retake()
+      queueNames = []
+      expectStopped(place2(), /priority-on-vs-lamp: queue が違う/, placedFiles())
+      expect(place2('--replace').written).toEqual([PRIO])
+      expect(placed(PRIO).queue).toBeUndefined()
+    })
+    it('列を消したファイルを、黙って列なしで置き直さない', () => {
+      writeFileSync(placedPath(PRIO), fixtureText(without(placed(PRIO)) as Fixture))
+      retake()
+      expectStopped(place2('--check'), /priority-on-vs-lamp: queue が違う/, placedFiles())
+      unlinkSync(placedPath(PRIO))
+      expectStopped(place2(), /1 本だけで撮った結果が無い/, placedFiles())
+    })
+    it('--sync-text は、列を持つ物でも description だけを変える', () => {
+      const path = join(root, `tools/gt-oracle/definitions/${PRIO}.json`)
+      const before = placed(PRIO)
+      writeFileSync(path, JSON.stringify({ ...readJson<Fixture>(path), description: '直した文' }))
+      expect(run(['--sync-text'], root).written).toEqual([PRIO])
+      expect(placed(PRIO)).toEqual({ ...before, description: '直した文' })
+      expect(placedText(PRIO)).toBe(fixtureText(placed(PRIO)))
+    })
+    it('--sync-text は、列の形が崩れた物でも例外にしない', () => {
+      writeFileSync(placedPath(PRIO), JSON.stringify({ ...placed(PRIO), queue: [null] }, null, 2) + '\n')
+      expect(run(['--sync-text'], root).code).toBe(0)
+    })
+    it('見張りの入口は、渡した一覧で見る', () => {
+      write(root, 'conformance/26.3/README.md', [
+        '# 表', '', TABLE_HEADER, '|---|---|---|---|---|---|',
+        `| ${LAMP}.json | A1 | 0 | 同じ | — | — |`, `| ${PRIO}.json | 優先度 | — | 相手なし | #449 | 一致 |`, '',
+      ].join('\n'))
+      commitAll(root, '置いた')
+      expect(checkCommitted(loadCommitted(root, '26.3', [PRIO]))).toEqual([])
+      expect(checkCommitted(loadCommitted(root, '26.3', [])).map(p => [p.rule, p.at])).toEqual([['queueNames', `${PRIO}.json`]])
+      expect(checkCommitted(loadCommitted(root, '26.3', [PRIO, LAMP])).map(p => [p.rule, p.at])).toEqual([['queueNames', `${LAMP}.json`]])
+    })
+  })
+
+  describe('1 本だけの run が、まとめて撮った物と同じでなければ止まる', () => {
+    const SOLO = `solo/${LAMP}`
+    const stops: [what: string, message: RegExp, f: () => void][] = [
+      ['フォルダの中にまとめて撮った run がある', /1 本だけの all: 計画が 1 本でない \(2 本\)/, () => { cpSync(dirOf('a'), dirOf('solo/all'), { recursive: true }) }],
+      ['--run の写し', /1 本だけの lamp-off-delay: ほかの run と同じ起動/, () => edit<RunProvenance>(SOLO, PROVENANCE_FILE, p => { p.runId = readJson<RunProvenance>(join(dirOf('a'), PROVENANCE_FILE)).runId })],
+      ['--same の写し', /1 本だけの lamp-off-delay: ほかの run と同じ起動/, () => edit<RunProvenance>(SOLO, PROVENANCE_FILE, p => { p.runId = readJson<RunProvenance>(join(dirOf('b'), PROVENANCE_FILE)).runId })],
+      ['ほかの 1 本だけの run の写し', /1 本だけの lamp-off-delay: ほかの run と同じ起動/, () => edit<RunProvenance>(SOLO, PROVENANCE_FILE, p => { p.runId = readJson<RunProvenance>(join(dirOf(`solo/${PRIO}`), PROVENANCE_FILE)).runId })],
+      ...(['commit', 'captureHash', 'image', 'mc'] as const).map((k): [string, RegExp, () => void] =>
+        [`${k} が違う`, new RegExp(`1 本だけの lamp-off-delay: ${k} が --run と違う`), () => edit<RunProvenance>(SOLO, PROVENANCE_FILE, p => { p[k] = 'x' })]),
+      ['撮った時に置けない理由がある', /1 本だけの lamp-off-delay: 撮った時に 未コミットの変更がある/, () => edit<RunProvenance>(SOLO, PROVENANCE_FILE, p => { p.problems = ['未コミットの変更がある'] })],
+      ['定義が違う', /1 本だけの lamp-off-delay: lamp-off-delay の計画 \(定義\) が --run と違う/, () => edit<PlanFile>(SOLO, 'plan.json', p => { of(p).description = 'x' })],
+      ['計画の版が違う', /1 本だけの lamp-off-delay: lamp-off-delay の計画 \(定義\) が --run と違う/, () => edit<{ mc: string }>(SOLO, 'plan.json', p => { p.mc = '26.2' })],
+      ['まとめて撮っていない物', /計画 \(定義\) が --run と違う/, () => edit<PlanFile>(SOLO, 'plan.json', p => { of(p).name = 'x' })],
+      ['失敗している', /1 本だけの lamp-off-delay: lamp-off-delay: _run\.json で成功になっていない/, () => edit<OracleRunSummary>(SOLO, 'results/_run.json', s => { of(s).ok = false })],
+      ['結果が無い', /1 本だけの lamp-off-delay: lamp-off-delay: 結果が無い/, () => unlinkSync(join(dirOf(SOLO), RESULT))],
+      ['tick が足りない', /1 本だけの lamp-off-delay: lamp-off-delay: tick の並び/, () => edit<OracleResult>(SOLO, RESULT, r => { r.ticks.pop() })],
+      ['tick -1 の列が空でない', /1 本だけの lamp-off-delay: lamp-off-delay: tick -1 の列が空でない/, () => edit<OracleResult>(SOLO, RESULT, r => { r.ticks[0].levelTicks = 1 })],
+      ['盤面が違う', /1 本だけの lamp-off-delay: lamp-off-delay の結果が --run と違う \(tick 3 の 0,0,0: minecraft:stone \/ minecraft:glass\)/, () => edit<OracleResult>(SOLO, RESULT, r => { r.ticks[4].blocks['0,0,0'] = 'minecraft:glass' })],
+      ['入力の効き方が違う', /の結果が --run と違う \(tick - の 入力の効き方/, () => edit<OracleResult>(SOLO, RESULT, r => { r.inputs[0].consumesAction = false })],
+      ['列が違う', /の結果が --run と違う \(tick 10 の 予約 4,1,0 の block redstone_lamp: 残り 4・優先度 0・番号 0 \/ 残り 4・優先度 1・番号 0\)/, () =>
+        edit<OracleResult>(SOLO, RESULT, r => { for (const t of r.ticks) for (const e of t.queue!) e.priority = 1 })],
+      ['番号の合計が違う', /の結果が --run と違う \(tick - の 番号の合計: 14 \/ 13\)/, () => edit<OracleResult>(SOLO, RESULT, r => { r.counterEnd!-- })],
+      ['出どころが無い', /provenance\.json が無い/, () => unlinkSync(join(dirOf(SOLO), PROVENANCE_FILE))],
+      ['足りない', /1 本だけで撮った結果が無い .*: lamp-off-delay$/m, () => rmSync(dirOf(SOLO), { recursive: true })],
+    ]
+    beforeEach(() => {
+      queueNames = [LAMP, PRIO]
+      twice()
+      solo()
+    })
+    it('そろっていれば書く', () => {
+      write(root, 'tools/gt-oracle/work/runs/solo/.DS_Store', 'x')
+      expect(place('--solo', dirOf('solo')).written).toEqual([LAMP, PRIO])
+    })
+    for (const [what, message, f] of stops) {
+      it(what, () => {
+        f()
+        expectStopped(place('--solo', dirOf('solo')), message)
+      })
+    }
+    it('--solo が無い・フォルダが無い', () => {
+      expectStopped(place(), /1 本だけで撮った結果が無い .*: lamp-off-delay・priority-on-vs-lamp$/m)
+      expectStopped(place('--solo', dirOf('none')), /ENOENT/)
+    })
+    it('1 本だけの run は、置く物を全部撮っていなくてもよい (列を書く物だけ)', () => {
+      queueNames = [PRIO]
+      rmSync(dirOf(SOLO), { recursive: true })
+      expect(place('--solo', dirOf('solo')).written).toEqual([LAMP, PRIO])
+    })
   })
 })
 
@@ -671,7 +954,8 @@ describe('引数', () => {
   it.each([
     [[]], [['--run', 'x']], [['--run', 'x', '--same']], [['--run', 'x', '--same', 'y', '--force']],
     [['--run', 'x', '--same', 'y', '--check', '--replace']], [['--run', 'x', '--same', 'y', '--sync-text']], [['--sync-text', '--check']],
-    [['--run', 'x', '--same', 'y', '--version', '26.3']],
+    [['--run', 'x', '--same', 'y', '--version', '26.3']], [['--solo', 'x']], [['--run', 'x', '--same', 'y', '--solo']],
+    [['--run', 'x', '--same', 'y', '--solo', 'z', '--check']], [['--sync-text', '--solo', 'z']],
   ])('%j は使い方を出して終了コード 2', args => {
     const r = run(args, root)
     expect(r.code).toBe(2)

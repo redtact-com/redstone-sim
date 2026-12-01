@@ -16,10 +16,11 @@ import { join } from 'node:path'
 import { VERBATIM } from '../ip-hygiene-patterns.js'
 import { buildExpect, fixtureBlocks, normalizeState } from '../mc-harness/runner/generate.js'
 import { diffFixtureAgainstSim, type Fixture } from '../../packages/sim/test/fixture-runner.js'
+import type { FixtureQueueEntry } from '../../packages/sim/src/fixture-driver.js'
 import { baselineMismatch, diffAgainstBaseline, rawBoards, type DiffRow } from './compare.js'
 import { resolveDefinition, SUPPORTED_ACTIONS, unsupported, type Definition } from './gen-datapack.js'
 import { git } from './provenance.js'
-import { fixtureText } from './to-fixture.js'
+import { byFiring, chainIssues, columnIssues, fixtureText, queueKey } from './to-fixture.js'
 
 /** 見張りの規則。壊し方の試験は committed.test.ts にあり、ここに足したら試験も足す (足さないと落ちる) */
 export const RULES = {
@@ -31,6 +32,10 @@ export const RULES = {
   generated: 'generated の値 (carpet は none・commit は 40 桁の 16 進・at は ISO の日時)',
   uniform: '採取系の名前とデータの版が、フォルダの中でそろっている',
   startGameTime: 'startGameTime は 0 以上の整数',
+  queue: '予約の列の値と並び (tick は昇順で 0〜ticks・鍵と番号が重ならない・発火の順・最初の列の最小の番号は 0) と、orderTotal との釣り合い',
+  queueChain: '予約は、消えるまで同じ番号・同じ優先度で残り遅延が 1 ずつ減り、新しい予約の番号は前に出た全部より大きい',
+  queueBoard: '予約の列が盤面と合う (予約した種類がその位置にあった・点滅の 1 つ前の列に残り 1 の予約がある・初めの残り遅延が種類の遅延)',
+  queueNames: 'queue を持つのは QUEUE_NAMES の名前だけで、その名前は必ず持つ',
   state: 'blockstate が書く形 (名前空間なし・キー昇順)',
   region: '座標が範囲の中で、blocks に重なりが無い',
   expect: 'expect の tick が昇順で 0〜ticks。変化は座標の順で、どれも本当に変わっている',
@@ -59,7 +64,15 @@ export interface Problem {
 }
 
 export const MAX_BYTES = 512 * 1024
+
+/**
+ * 予約の列 (queue と orderTotal) を持つ fixture の名前。置く道具も見張りも、この一覧だけを見る。
+ * 名前を足す PR は「一覧を直して commit → 撮る → 置く」の順 (README「撮ってコミットする手順」)
+ */
+export const QUEUE_NAMES: readonly string[] = []
 const ROOT_KEYS = ['name', 'description', 'mcVersion', 'ticks', 'region', 'blocks', 'inputs', 'expect', 'startGameTime', 'generated']
+/** 1 組で持ってよい欄。expect の次に並べる */
+const QUEUE_KEYS = ['queue', 'orderTotal']
 const GENERATED_KEYS = ['at', 'mc', 'carpet', 'oracle']
 const ORACLE_KEYS = ['name', 'commit', 'dataVersion']
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/
@@ -154,6 +167,8 @@ export interface CommittedContext {
   definition: (name: string) => Definition | null
   /** 1.21.1 の生成済み */
   baseline: (name: string) => Fixture | null
+  /** 予約の列を持つ名前 */
+  queueNames: readonly string[]
 }
 
 export const conformanceDir = (root: string, version: string) => join(root, 'conformance', version)
@@ -172,7 +187,7 @@ export function trackedFiles(root: string): string[] {
   return git(root, ['-c', 'core.quotepath=off', 'ls-files', 'tools/gt-oracle', 'conformance']).split('\n').filter(Boolean)
 }
 
-export function loadCommitted(root: string, version: string): CommittedContext {
+export function loadCommitted(root: string, version: string, queueNames: readonly string[] = QUEUE_NAMES): CommittedContext {
   const dir = conformanceDir(root, version)
   const entries = readdirSync(dir).filter(isVisible).sort()
   return {
@@ -184,6 +199,7 @@ export function loadCommitted(root: string, version: string): CommittedContext {
     tracked: trackedFiles(root),
     definition: name => readDefinition(root, name),
     baseline: name => readBaseline(root, name),
+    queueNames,
   }
 }
 
@@ -286,6 +302,32 @@ export function checkFixture(
     if (!same(buildExpect(fx.blocks, ticks, fx.ticks), fx.expect)) bad('rebuild', '盤面に広げて作り直すと、expect が変わる')
   }
 
+  // 予約の列
+  if (fx.queue) {
+    let before = -1
+    for (const t of fx.queue) {
+      if (!isInt(t.tick, 0) || t.tick > fx.ticks || t.tick <= before) bad('queue', `tick ${t.tick} (前は ${before}・ticks は ${fx.ticks})`)
+      before = t.tick
+      if (t.entries.length === 0) bad('queue', `tick ${t.tick} の列が空 (0 件の tick は書かない)`)
+      if (!same(t.entries, [...t.entries].sort(byFiring))) bad('queue', `tick ${t.tick} の列が、発火の順に並んでいない`)
+      for (const e of t.entries) {
+        if (!inside(e.pos)) bad('region', `queue の tick ${t.tick} の ${e.pos.join(',')} が範囲の外`)
+        if (!/^[a-z0-9_]+$/.test(e.block ?? e.fluid!)) bad('queue', `tick ${t.tick} の名前が、書く形 (名前空間・プロパティなし) でない: ${e.block ?? e.fluid}`)
+      }
+    }
+    for (const i of columnIssues(fx.queue)) bad('queue', `tick ${i.tick}: ${i.message}`)
+    const orders = fx.queue.flatMap(t => t.entries.map(e => e.order))
+    const first = Math.min(...(fx.queue[0]?.entries ?? []).map(e => e.order), Infinity)
+    if (fx.queue.length > 0 && first !== 0) bad('queue', `最初の列の最小の番号が ${first} (基準なので 0 のはず)`)
+    const total = fx.orderTotal!
+    const least = Math.max(-1, ...orders) + 1
+    if (!isInt(total, 0) || (least === 0 ? total !== 0 : total < least)) bad('queue', `orderTotal が ${total} (${least === 0 ? '列が空なら 0' : `最大の番号 + 1 の ${least} 以上`} のはず)`)
+    if (!problems.some(p => p.rule === 'queue')) {
+      for (const i of chainIssues(fx.queue, fx.ticks)) bad('queueChain', `tick ${i.tick}: ${i.message}`)
+      if (!problems.some(p => p.rule === 'state' || p.rule === 'expect')) for (const m of queueBoardIssues(fx)) bad('queueBoard', m)
+    }
+  }
+
   // 入力
   const commandAfterUse = new Set<number>()
   const used = new Set<number>()
@@ -310,6 +352,89 @@ export function checkFixture(
   return { problems, fixture: problems.some(p => p.rule === 'state') ? null : fx }
 }
 
+/**
+ * 種類ごとの、積む時の遅延 (docs/vanilla/02 §4.9 の表 A・B)。リピーターは状態の delay で決まるので別に見る。
+ * ここに無い種類は見ない
+ */
+const SCHEDULE_DELAYS: Readonly<Record<string, readonly number[]>> = {
+  comparator: [2], observer: [2], redstone_torch: [2, 160], redstone_wall_torch: [2, 160], redstone_lamp: [4],
+  stone_button: [20], polished_blackstone_button: [20], dispenser: [4], dropper: [4], crafter: [4], detector_rail: [20], bubble_column: [5],
+}
+
+/** 予約が走らないと起きない状態の変化。プロパティの名前と、変わる前の値 (どちら向きでも予約が要るなら null) */
+function scheduledChange(block: string): [property: string, from: string | null] | null {
+  if (block === 'repeater' || block === 'comparator' || block === 'observer') return ['powered', null]
+  if (block === 'redstone_torch' || block === 'redstone_wall_torch') return ['lit', null]
+  // ランプの点灯とボタンの押下は、その場で起きる
+  if (block === 'redstone_lamp') return ['lit', 'true']
+  return block.endsWith('_button') ? ['powered', 'true'] : null
+}
+
+const blockName = (state: string): string => state.replace(/^minecraft:/, '').replace(/[[{].*$/, '')
+const property = (state: string, key: string): string | undefined => new RegExp(`[[,]${key}=([^,\\]]+)`).exec(state)?.[1]
+
+/** 予約の列を盤面と照らす。盤面は expect を積んだ物で、入力の触れたマスは (a) のほかでは見ない */
+function queueBoardIssues(fx: Fixture): string[] {
+  const out: string[] = []
+  const boards = rawBoards(fx)
+  const columns = new Map(fx.queue!.map(t => [t.tick, t.entries]))
+  const been = new Map<string, Set<string>>()
+  const see = (pos: string, state: string) => { been.set(pos, (been.get(pos) ?? new Set()).add(blockName(state))) }
+  for (const [pos, state] of boards[0]) see(pos, state)
+  for (let t = 0; t <= fx.ticks; t++) {
+    const [before, now] = [boards[t], boards[t + 1]]
+    const inputs = fx.inputs.filter(i => i.tick === t)
+    const touched = new Set(inputs.map(i => i.pos.join(',')))
+    for (const i of inputs) if (i.block) see(i.pos.join(','), i.block)
+    for (const [pos, state] of now) see(pos, state)
+    const column = columns.get(t) ?? []
+    const last = columns.get(t - 1) ?? []
+
+    // (a) 予約した種類が、その tick までに、その位置にあった (同じ tick に置いて壊した物は、入力にだけ出る)
+    for (const e of column) {
+      if (e.block !== undefined && !been.get(e.pos.join(','))?.has(e.block)) out.push(`tick ${t}: ${queueKey(e)} の予約があるのに、そこに ${e.block} があったことが無い`)
+    }
+    // (b) 予約が走らないと起きない変化の 1 つ前の列に、残り 1 の予約がある
+    for (const [pos, state] of now) {
+      const old = before.get(pos)
+      const change = old !== undefined && blockName(old) === blockName(state) && !touched.has(pos) ? scheduledChange(blockName(state)) : null
+      if (!change) continue
+      const [from, to] = [property(old!, change[0]), property(state, change[0])]
+      if (from === to || (change[1] !== null && from !== change[1])) continue
+      const due = (e: FixtureQueueEntry) => e.block === blockName(state) && e.pos.join(',') === pos && e.delay === 1
+      if (!last.some(due)) out.push(`tick ${t}: ${pos} の ${blockName(state)} の ${change[0]} が ${from} から ${to} に変わったのに、1 つ前の列に残り 1 の予約が無い`)
+    }
+    // (c) 初めて現れた時の残り遅延が、その種類の遅延と同じ
+    for (const e of column) {
+      const pos = e.pos.join(',')
+      if (e.block === undefined || touched.has(pos) || last.some(x => x.order === e.order)) continue
+      const state = [now.get(pos), before.get(pos)].find(s => s !== undefined && blockName(s) === e.block)
+      const delays = e.block === 'repeater'
+        ? (state ? [2 * Number(property(state, 'delay'))] : undefined)
+        : SCHEDULE_DELAYS[e.block] ?? (e.block.endsWith('_button') ? [30] : undefined)
+      if (delays && !delays.includes(e.delay)) out.push(`tick ${t}: ${queueKey(e)} が残り ${e.delay} で現れた (${delays.join(' か ')} のはず)`)
+    }
+  }
+  return out
+}
+
+/** queue を持つ名前の一覧と、ファイルの照らし */
+function queueNameProblems(ctx: CommittedContext): Problem[] {
+  const out: Problem[] = []
+  const bad = (at: string, message: string) => { out.push({ rule: 'queueNames', at, message }) }
+  const dup = ctx.queueNames.find((n, i) => ctx.queueNames.indexOf(n) !== i)
+  if (dup !== undefined) bad(`${dup}.json`, '一覧 (QUEUE_NAMES) に名前が 2 つある')
+  for (const name of new Set(ctx.queueNames)) if (!ctx.files.has(name)) bad(`${name}.json`, '一覧 (QUEUE_NAMES) にあるが、ファイルが無い')
+  for (const [name, text] of ctx.files) {
+    let parsed: unknown
+    try { parsed = JSON.parse(text) } catch { continue }
+    const has = isObject(parsed) && QUEUE_KEYS.some(k => k in parsed)
+    if (has && !ctx.queueNames.includes(name)) bad(`${name}.json`, '一覧 (QUEUE_NAMES) に無いのに、予約の列を持っている')
+    if (!has && ctx.queueNames.includes(name)) bad(`${name}.json`, '一覧 (QUEUE_NAMES) にあるのに、予約の列が無い')
+  }
+  return out
+}
+
 /** 定義と違う欄の名前 */
 export function definitionMismatch(def: Definition, fx: Fixture): string[] {
   const out: string[] = []
@@ -331,8 +456,10 @@ function shapeProblems(root: Json): string[] {
   const ordered = (v: Json, want: readonly string[], where: string): void => {
     if (!same(Object.keys(v), want)) out.push(`${where} のキーの並びが ${Object.keys(v).join(',')} (${want.join(',')} のはず)`)
   }
-  if (!same(Object.keys(root), ROOT_KEYS)) {
-    out.push(`キーが ${Object.keys(root).join(',')} (${ROOT_KEYS.join(',')} のはず)`)
+  const withQueue = QUEUE_KEYS.some(k => k in root)
+  const rootKeys = withQueue ? ROOT_KEYS.flatMap(k => (k === 'expect' ? [k, ...QUEUE_KEYS] : [k])) : ROOT_KEYS
+  if (!same(Object.keys(root), rootKeys)) {
+    out.push(`キーが ${Object.keys(root).join(',')} (${rootKeys.join(',')} のはず)`)
     return out
   }
   for (const k of ['name', 'description', 'mcVersion']) if (typeof root[k] !== 'string' || root[k] === '') out.push(`${k} が空でない文字列でない`)
@@ -362,6 +489,19 @@ function shapeProblems(root: Json): string[] {
       if (keys(c, ['pos', 'block'], 'changes の項目') && (!isPos(c.pos) || typeof c.block !== 'string')) out.push('changes の項目の型が違う')
     }
   }
+  for (const t of withQueue ? list(root.queue, 'queue') : []) {
+    if (!keys(t, ['tick', 'entries'], 'queue の項目')) continue
+    if (typeof t.tick !== 'number') out.push('queue の tick が数でない')
+    for (const e of list(t.entries, 'entries')) {
+      if (!isObject(e)) { out.push('entries の項目がオブジェクトでない'); continue }
+      const kind = 'fluid' in e && !('block' in e) ? 'fluid' : 'block'
+      if (keys(e, ['pos', kind, 'delay', 'priority', 'order'], 'entries の項目')
+        && (!isPos(e.pos) || typeof e[kind] !== 'string' || [e.delay, e.priority, e.order].some(n => typeof n !== 'number'))) {
+        out.push('entries の項目の型が違う')
+      }
+    }
+  }
+  if (withQueue && typeof root.orderTotal !== 'number') out.push('orderTotal が数でない')
   if (keys(root.generated, GENERATED_KEYS, 'generated')) {
     const g = root.generated
     ordered(g, GENERATED_KEYS, 'generated')
@@ -415,6 +555,7 @@ export function checkCommitted(ctx: CommittedContext): Problem[] {
     const fx = fixtures.get(row.file.replace(/\.json$/, ''))
     if (fx) problems.push(...checkRow(row, fx, ctx.baseline(fx.name)))
   }
+  problems.push(...queueNameProblems(ctx))
   problems.push(...checkTracked(ctx.tracked, ctx.version, rowFiles))
   return problems
 }

@@ -5,12 +5,13 @@ import { VERBATIM } from '../ip-hygiene-patterns.js'
 import { runFixtureOnSim, type Fixture } from '../../packages/sim/test/fixture-runner.js'
 import { diffAgainstBaseline, rawBoards } from './compare.js'
 import {
-  checkCommitted, committedVersions, diffCell, draftRow, loadCommitted, parseTable, RULES, TABLE_HEADER, MAX_BYTES,
+  checkCommitted, checkFixture, committedVersions, diffCell, draftRow, loadCommitted, parseTable, QUEUE_NAMES, RULES, TABLE_HEADER, MAX_BYTES,
   type CommittedContext, type Rule,
 } from './committed.js'
 import { buildPlan, definitionsDir, resolveDefinition, type Definition } from './gen-datapack.js'
 import { repoRoot } from './provenance.js'
 import { fixtureText, resultToFixture, type OracleFixture, type OracleResult } from './to-fixture.js'
+import type { FixtureQueueEntry, FixtureQueueTick } from '../../packages/sim/src/fixture-driver.js'
 
 // ─── コミットした物 ─────────────────────────────────────────────────
 
@@ -43,22 +44,34 @@ const readJson = (rel: string) => JSON.parse(readFileSync(join(repoRoot, rel), '
 const baseline121 = readJson('packages/sim/test/fixtures/lamp-off-delay.json')
 
 /** 盤面の列から、実機の結果の形 (名前空間つき) を作って写す */
-function sample(name: string, boards: readonly ReadonlyMap<string, string>[]): OracleFixture {
+function sample(
+  name: string, boards: readonly ReadonlyMap<string, string>[], queue: Readonly<Record<number, readonly FixtureQueueEntry[]>> = {}, total = 0,
+): OracleFixture {
   const def = buildPlan('26.3', [resolveDefinition(name)]).fixtures[0]
   const result: OracleResult = {
-    name, oracle: 'gt-oracle', mc: '26.3', dataVersion: 5023, placedGameTime: 92, startGameTime: 100,
+    name, oracle: 'gt-oracle', mc: '26.3', dataVersion: 5023, placedGameTime: 92, startGameTime: 100, counterStart: 0, counterEnd: total + 1,
     chunkWaitTicks: 0, chunkWaitMs: 0, wallMs: 1, inputs: [],
     ticks: boards.map((b, i) => ({
       tick: i - 1, gameTime: 100 + Math.max(i - 1, 0),
       blocks: Object.fromEntries([...b].map(([k, v]) => [k, `minecraft:${v}`])),
+      queue: (queue[i - 1] ?? []).map(e => ({ ...e, block: `minecraft:${e.block}`, order: e.order + 1 })),
     })),
   }
   return resultToFixture(def, result, { at: '2026-12-01T00:00:00.000Z', commit: COMMIT }).fixture
 }
-const lamp = sample('lamp-off-delay', rawBoards(baseline121))
+/** 予約の列を持たない見本 */
+const { queue: _lampQueue, orderTotal: _lampTotal, ...lamp } = sample('lamp-off-delay', rawBoards(baseline121))
 const prioDef = resolveDefinition('priority-on-vs-lamp').def
 const prioSim = runFixtureOnSim({ ...prioDef, expect: [] } as Fixture)
-const prio = sample('priority-on-vs-lamp', [rawBoards({ ...prioDef, expect: [] } as Fixture)[0], ...prioSim])
+/** 予約の列を持つ見本。列と番号の合計は 26.3 で撮った物 (番号 1・3 は重複で捨てられた予約が、5・6 は最後に入った予約より後で捨てられた予約が使った) */
+const LAMP_AT: FixtureQueueEntry['pos'] = [-2, 1, -15]
+const REPEATER_AT: FixtureQueueEntry['pos'] = [-1, 1, -16]
+const lampEntry = (delay: number, order: number): FixtureQueueEntry => ({ pos: LAMP_AT, block: 'redstone_lamp', delay, priority: 0, order })
+const repeaterEntry = (delay: number): FixtureQueueEntry => ({ pos: REPEATER_AT, block: 'repeater', delay, priority: -1, order: 2 })
+const prio = sample('priority-on-vs-lamp', [rawBoards({ ...prioDef, expect: [] } as Fixture)[0], ...prioSim], {
+  3: [lampEntry(4, 0)], 4: [lampEntry(3, 0)], 5: [repeaterEntry(2), lampEntry(2, 0)], 6: [repeaterEntry(1), lampEntry(1, 0)],
+  7: [lampEntry(4, 4)], 8: [lampEntry(3, 4)], 9: [lampEntry(2, 4)], 10: [lampEntry(1, 4)],
+}, 7)
 
 const ROWS = [
   '| lamp-off-delay.json | A1 | 0 | 同じ | — | — |',
@@ -66,7 +79,7 @@ const ROWS = [
 ]
 const readme = (rows: readonly string[]) => ['# 見本', '', TABLE_HEADER, '|---|---|---|---|---|---|', ...rows, '', '終わり', ''].join('\n')
 
-function context(o: { files?: Record<string, string>; rows?: readonly string[]; readme?: string; tracked?: readonly string[]; entries?: readonly string[] } = {}): CommittedContext {
+function context(o: { files?: Record<string, string>; rows?: readonly string[]; readme?: string; tracked?: readonly string[]; entries?: readonly string[]; queueNames?: readonly string[] } = {}): CommittedContext {
   const files = new Map(Object.entries(o.files ?? { 'lamp-off-delay': fixtureText(lamp), 'priority-on-vs-lamp': fixtureText(prio) }))
   return {
     version: '26.3',
@@ -80,6 +93,7 @@ function context(o: { files?: Record<string, string>; rows?: readonly string[]; 
     ])],
     definition: n => { try { return resolveDefinition(n).def } catch { return null } },
     baseline: n => (n === 'lamp-off-delay' ? baseline121 : null),
+    queueNames: o.queueNames ?? ['priority-on-vs-lamp'],
   }
 }
 const messagesOf = (ctx: CommittedContext, rule: Rule) => checkCommitted(ctx).filter(p => p.rule === rule).map(p => p.message)
@@ -89,6 +103,24 @@ function edit(f: (fx: OracleFixture & Record<string, any>) => void, rows?: reado
   const fx = structuredClone(lamp)
   f(fx)
   return context({ files: { 'lamp-off-delay': fixtureText(fx), 'priority-on-vs-lamp': fixtureText(prio) }, rows })
+}
+/** priority-on-vs-lamp (予約の列を持つ見本) の中身を変えた置き場。形の崩れた物も作れる */
+function editPrio(f: (fx: OracleFixture & Record<string, any>) => void): CommittedContext {
+  const fx = structuredClone(prio)
+  f(fx)
+  return context({ files: { 'lamp-off-delay': fixtureText(lamp), 'priority-on-vs-lamp': fixtureText(fx) } })
+}
+/** tick t の列 */
+const column = (fx: Fixture, t: number): FixtureQueueEntry[] => fx.queue!.find(q => q.tick === t)!.entries
+/** 予約の列だけを変えた置き場 */
+const editQueue = (f: (queue: FixtureQueueTick[], fx: OracleFixture) => void): CommittedContext => editPrio(fx => f(fx.queue!, fx))
+/** 列の形を崩した置き場 */
+const brokenQueue = (queue: unknown): CommittedContext => editPrio(fx => { (fx as any).queue = queue })
+const brokenEntry = (e: unknown): CommittedContext => brokenQueue([{ tick: 3, entries: [e] }])
+/** 予約の列を持たない priority-on-vs-lamp */
+const prioWithoutQueue = (): string => {
+  const { queue: _q, orderTotal: _t, ...rest } = structuredClone(prio)
+  return fixtureText(rest)
 }
 const row = (i: number, line: string) => ROWS.map((r, k) => (k === i ? line : r))
 const text = (t: string) => context({ files: { 'lamp-off-delay': t, 'priority-on-vs-lamp': fixtureText(prio) } })
@@ -116,6 +148,10 @@ const BREAKS: Record<Rule, Break[]> = {
     ['同じキーが 2 つ', () => text(fixtureText(lamp).replace('  "ticks": 18,', '  "ticks": 18,\n  "ticks": 18,')), /字が違う/],
     ['数の字面 (18.0)', () => text(fixtureText(lamp).replace('"ticks": 18,', '"ticks": 18.0,')), /字が違う/],
     ['JSON でない', () => text('{'), /JSON として読めない/],
+    ['予約の列を、整形のまま (1 件 11 行) で書く', () => context({ files: { 'lamp-off-delay': fixtureText(lamp), 'priority-on-vs-lamp': JSON.stringify(prio, null, 2) + '\n' } }), /字が違う/],
+    ['予約 1 件の中のキーの並びが違う', () => context({
+      files: { 'lamp-off-delay': fixtureText(lamp), 'priority-on-vs-lamp': fixtureText(prio).replace('"delay": 4, "priority": 0,', '"priority": 0, "delay": 4,') },
+    }), /字が違う/],
   ],
   size: [['512 KB を超える', () => edit(fx => { fx.description = 'あ'.repeat(MAX_BYTES / 3 + 1) }), /バイト/]],
   name: [
@@ -151,6 +187,37 @@ const BREAKS: Record<Rule, Break[]> = {
     ['generated.at が数', () => edit(fx => { (fx.generated as any).at = 1 }), /^generated の at・mc・carpet が文字列でない/],
     ['oracle に知らないキー', () => edit(fx => { (fx.generated.oracle as any).host = 'x' }), /^generated\.oracle のキーが .*host/],
     ['oracle.commit が数', () => edit(fx => { (fx.generated.oracle as any).commit = 1 }), /^generated\.oracle の name・commit が文字列でない/],
+    ['queue だけがある', () => editPrio(fx => { delete fx.orderTotal }), /^キーが .*expect,queue,startGameTime/],
+    ['orderTotal だけがある', () => editPrio(fx => { delete fx.queue }), /^キーが .*expect,orderTotal,startGameTime/],
+    ['queue と orderTotal の並び', () => editPrio(fx => {
+      const { queue, orderTotal, startGameTime, generated } = fx
+      for (const k of ['queue', 'orderTotal', 'startGameTime', 'generated']) delete fx[k]
+      Object.assign(fx, { orderTotal, queue, startGameTime, generated })
+    }), /^キーが .*expect,orderTotal,queue,startGameTime/],
+    ['queue が expect の前にある', () => editPrio(fx => {
+      const { expect, startGameTime, generated, queue, orderTotal } = fx
+      for (const k of ['expect', 'queue', 'orderTotal', 'startGameTime', 'generated']) delete fx[k]
+      Object.assign(fx, { queue, orderTotal, expect, startGameTime, generated })
+    }), /^キーが .*inputs,queue,orderTotal,expect/],
+    ['queue が数', () => brokenQueue(1), /^queue が配列でない/],
+    ['queue が null', () => brokenQueue(null), /^queue が配列でない/],
+    ['queue がオブジェクト', () => brokenQueue({}), /^queue が配列でない/],
+    ['queue の項目が null', () => brokenQueue([null]), /^queue の項目 がオブジェクトでない/],
+    ['entries が無い', () => brokenQueue([{ tick: 3 }]), /^queue の項目 のキーが tick /],
+    ['queue の項目に知らないキー', () => brokenQueue([{ tick: 3, entries: [lampEntry(4, 0)], note: 1 }]), /^queue の項目 のキーが .*note/],
+    ['queue の tick が文字列', () => brokenQueue([{ tick: '3', entries: [lampEntry(4, 0)] }]), /^queue の tick が数でない/],
+    ['entries が配列でない', () => brokenQueue([{ tick: 3, entries: {} }]), /^entries が配列でない/],
+    ['予約が null', () => brokenEntry(null), /^entries の項目がオブジェクトでない/],
+    ['block と fluid の両方', () => brokenEntry({ ...lampEntry(4, 0), fluid: 'water' }), /^entries の項目 のキーが .*fluid/],
+    ['block も fluid も無い', () => brokenEntry({ pos: LAMP_AT, delay: 4, priority: 0, order: 0 }), /^entries の項目 のキーが pos,delay,priority,order /],
+    ['予約に知らないキー (rank)', () => brokenEntry({ ...lampEntry(4, 0), rank: 0 }), /^entries の項目 のキーが .*rank/],
+    ['予約の座標が 2 つ', () => brokenEntry({ ...lampEntry(4, 0), pos: [0, 0] }), /^entries の項目の型が違う/],
+    ['予約の名前が数', () => brokenEntry({ ...lampEntry(4, 0), block: 1 }), /^entries の項目の型が違う/],
+    ['流体の名前が数', () => brokenEntry({ pos: LAMP_AT, fluid: 1, delay: 4, priority: 0, order: 0 }), /^entries の項目の型が違う/],
+    ['残り遅延が文字列', () => brokenEntry({ ...lampEntry(4, 0), delay: '4' }), /^entries の項目の型が違う/],
+    ['優先度が文字列', () => brokenEntry({ ...lampEntry(4, 0), priority: '0' }), /^entries の項目の型が違う/],
+    ['番号が文字列', () => brokenEntry({ ...lampEntry(4, 0), order: '0' }), /^entries の項目の型が違う/],
+    ['orderTotal が文字列', () => editPrio(fx => { (fx as any).orderTotal = '7' }), /^orderTotal が数でない/],
   ],
   version: [
     ['mcVersion', () => edit(fx => { fx.mcVersion = '1.21.1' }), /mcVersion 1\.21\.1/],
@@ -171,6 +238,63 @@ const BREAKS: Record<Rule, Break[]> = {
     ['小数', () => edit(fx => { fx.startGameTime = 1.5 }), /1\.5/],
     ['文字列', () => edit(fx => { (fx as any).startGameTime = '100' }), /100/],
   ],
+  queue: [
+    ['tick が負', () => editQueue(q => { q[0].tick = -1 }), /^tick -1 \(前は -1・ticks は 34\)/],
+    ['tick が小数', () => editQueue(q => { q[0].tick = 2.5 }), /^tick 2\.5 \(/],
+    ['tick が ticks を超える', () => editQueue(q => { q[q.length - 1].tick = 35 }), /^tick 35 \(前は 9・ticks は 34\)/],
+    ['tick が重なる', () => editQueue(q => { q[1].tick = 3 }), /^tick 3 \(前は 3・/],
+    ['tick が逆順', () => editQueue(q => { q.reverse() }), /^tick 9 \(前は 10・/],
+    ['0 件の tick を書く', () => editQueue(q => { q.unshift({ tick: 2, entries: [] }) }), /^tick 2 の列が空/],
+    ['残り遅延の順でない', () => editQueue((_q, fx) => { column(fx, 5).push(lampEntry(1, 9)) }), /^tick 5 の列が、発火の順に並んでいない/],
+    ['優先度の順でない', () => editQueue((_q, fx) => { column(fx, 5).reverse() }), /^tick 5 の列が、発火の順に並んでいない/],
+    ['番号の順でない', () => editQueue((_q, fx) => { column(fx, 3).push({ ...lampEntry(4, 2), pos: REPEATER_AT }, { ...lampEntry(4, 1), pos: [-1, 1, -15] }) }), /^tick 3 の列が、発火の順に並んでいない/],
+    ['流体がブロックより先', () => editQueue((_q, fx) => { column(fx, 3).unshift({ pos: LAMP_AT, fluid: 'water', delay: 4, priority: 0, order: 1 }) }), /^tick 3 の列が、発火の順に並んでいない/],
+    ['名前空間つき', () => editQueue((_q, fx) => { column(fx, 3)[0].block = 'minecraft:redstone_lamp' }), /^tick 3 の名前が、書く形 .*minecraft:redstone_lamp/],
+    ['プロパティつき', () => editQueue((_q, fx) => { column(fx, 3)[0].block = 'redstone_lamp[lit=true]' }), /^tick 3 の名前が、書く形 .*\[lit=true\]/],
+    ['流体の名前空間', () => editQueue((_q, fx) => { column(fx, 3).push({ pos: LAMP_AT, fluid: 'minecraft:water', delay: 5, priority: 0, order: 1 }) }), /^tick 3 の名前が、書く形 .*minecraft:water/],
+    ['全部同じ 2 件', () => editQueue((_q, fx) => { column(fx, 3).push(lampEntry(4, 0)) }), /^tick 3: -2,1,-15 の block redstone_lamp の予約が 2 つある/],
+    ['番号の重なり', () => editQueue((_q, fx) => { column(fx, 6)[0].order = 0 }), /^tick 6: .*の番号 0 が重なる/],
+    ['残り遅延が 0', () => editQueue((_q, fx) => { column(fx, 10)[0].delay = 0 }), /^tick 10: .*残り遅延が 0/],
+    ['残り遅延が小数', () => editQueue((_q, fx) => { column(fx, 10)[0].delay = 1.5 }), /^tick 10: .*残り遅延が 1\.5/],
+    ['優先度が -4', () => editQueue((_q, fx) => { column(fx, 10)[0].priority = -4 }), /^tick 10: .*優先度が -4/],
+    ['番号が負', () => editQueue((_q, fx) => { column(fx, 10)[0].order = -1 }), /^tick 10: .*番号が -1/],
+    ['最初の列の最小の番号が 0 でない', () => editQueue(q => { for (const t of q) for (const e of t.entries) e.order++ }), /^最初の列の最小の番号が 1 /],
+    ['列が空なのに orderTotal が 0 でない', () => editPrio(fx => { fx.queue = [] }), /^orderTotal が 7 \(列が空なら 0 のはず\)/],
+    ['orderTotal が最大の番号 + 1 より小さい', () => editPrio(fx => { fx.orderTotal = 4 }), /^orderTotal が 4 \(最大の番号 \+ 1 の 5 以上 のはず\)/],
+    ['orderTotal が小数', () => editPrio(fx => { fx.orderTotal = 7.5 }), /^orderTotal が 7\.5/],
+    ['列が空で orderTotal が負', () => editPrio(fx => { fx.queue = []; fx.orderTotal = -1 }), /^orderTotal が -1/],
+  ],
+  queueChain: [
+    ['残り 2 以上の予約が 1 tick だけ消える', () => editQueue(q => { q.splice(1, 1) }), /^tick 4: .*残り 4・優先度 0・番号 0\) が、次の tick に 1 減って続いていない/],
+    ['最後の列を消す', () => editQueue(q => { q.pop() }), /^tick 10: .*続いていない/],
+    ['残り遅延が減らない', () => editQueue((_q, fx) => { column(fx, 4)[0].delay = 4 }), /^tick 4: .*続いていない/],
+    ['優先度が途中で変わる', () => editQueue((_q, fx) => { column(fx, 6)[0].priority = -2 }), /^tick 6: .*優先度 -1・番号 2\) が、次の tick に 1 減って続いていない/],
+    ['番号が途中で変わる', () => editQueue((_q, fx) => { column(fx, 8)[0].order = 5 }), /^tick 8: .*続いていない/],
+    ['走ったはずの予約が残る', () => editQueue((_q, fx) => { column(fx, 7).unshift(repeaterEntry(1)) }), /^tick 7: .*番号 2\) が、走ったはずの tick に残っている/],
+    ['新しい予約の番号が、前に出た物より小さい', () => editQueue((_q, fx) => { for (const t of [7, 8, 9, 10]) column(fx, t)[0].order = 1 }), /^tick 7: .*番号 1 が前に出た 2 より大きくない/],
+  ],
+  queueBoard: [
+    ['(a) その位置に無い種類', () => editQueue(q => { for (const t of q) for (const e of t.entries) if (e.block === 'repeater') e.block = 'comparator' }),
+      /^tick 5: -1,1,-16 の block comparator の予約があるのに、そこに comparator があったことが無い/],
+    ['(a) 一生の座標を替える', () => editQueue(q => { for (const t of q) for (const e of t.entries) if (e.block === 'repeater') e.pos = [-1, 1, -17] }),
+      /^tick 5: -1,1,-17 の block repeater の予約があるのに、/],
+    ['(b) リピーターが点くのに、1 つ前の列に予約が無い', () => editQueue(q => {
+      for (const t of q) t.entries = t.entries.filter(e => e.block !== 'repeater')
+    }), /^tick 7: -1,1,-16 の repeater の powered が false から true に変わったのに、1 つ前の列に残り 1 の予約が無い/],
+    ['(b) ランプが消えるのに、1 つ前の列に予約が無い', () => editQueue(q => { q.splice(4) }), /^tick 11: -2,1,-15 の redstone_lamp の lit が true から false に変わったのに/],
+    ['(b) 列を全部消す', () => editPrio(fx => { fx.queue = []; fx.orderTotal = 0 }), /^tick 7: -1,1,-16 の repeater の powered/],
+    ['(b) 1 つ前の列の予約が、残り 1 でない', () => editQueue((_q, fx) => { for (const t of [5, 6]) column(fx, t).find(e => e.block === 'repeater')!.delay += 1; for (const t of [5, 6]) column(fx, t).sort((x, y) => x.delay - y.delay || x.priority - y.priority); fx.queue!.find(q => q.tick === 7)!.entries.unshift(repeaterEntry(1)) }),
+      /^tick 7: -1,1,-16 の repeater の powered/],
+    ['(c) リピーターの予約の初めの列を消す', () => editQueue((_q, fx) => { column(fx, 5).shift() }), /^tick 6: -1,1,-16 の block repeater が残り 1 で現れた \(2 のはず\)/],
+    ['(c) ランプの予約の初めの列を消す', () => editQueue(q => { q.splice(4, 1) }), /^tick 8: -2,1,-15 の block redstone_lamp が残り 3 で現れた \(4 のはず\)/],
+  ],
+  queueNames: [
+    ['一覧の名前から予約の列を消す', () => context({ files: { 'lamp-off-delay': fixtureText(lamp), 'priority-on-vs-lamp': prioWithoutQueue() } }), /一覧 \(QUEUE_NAMES\) にあるのに、予約の列が無い/],
+    ['一覧に無い名前が予約の列を持つ', () => context({ queueNames: [] }), /一覧 \(QUEUE_NAMES\) に無いのに、予約の列を持っている/],
+    ['一覧に無い名前が、片方の欄だけを持つ', () => { const fx = { ...structuredClone(prio) }; delete fx.queue; return context({ files: { 'lamp-off-delay': fixtureText(lamp), 'priority-on-vs-lamp': fixtureText(fx) }, queueNames: [] }) }, /一覧 \(QUEUE_NAMES\) に無いのに/],
+    ['綴りの間違い', () => context({ queueNames: ['priority-on-vs-lanp', 'priority-on-vs-lamp'] }), /一覧 \(QUEUE_NAMES\) にあるが、ファイルが無い/],
+    ['名前の重なり', () => context({ queueNames: ['priority-on-vs-lamp', 'priority-on-vs-lamp'] }), /名前が 2 つある/],
+  ],
   state: [
     ['名前空間つき', () => edit(fx => { fx.blocks[0].block = `minecraft:${fx.blocks[0].block}` }), /blocks の .*minecraft:/],
     ['キーの順', () => edit(fx => { fx.expect[0].changes[0].block = 'lever[powered=true,face=floor,facing=north]' }), /tick 2 の 0,1,0/],
@@ -183,6 +307,7 @@ const BREAKS: Record<Rule, Break[]> = {
     ['expect が範囲の外', () => edit(fx => { fx.expect[0].changes[0].pos = [0, 9, 0] }), /^tick 2 の 0,9,0 が範囲の外/],
     ['inputs が範囲の外', () => edit(fx => { fx.inputs[0].pos = [0, 9, 0] }), /^inputs の 0,9,0 が範囲の外/],
     ['blocks の重なり', () => edit(fx => { fx.blocks.push(fx.blocks[0]) }), /^blocks の 0,0,0 が 2 つある/],
+    ['予約が範囲の外', () => editQueue((_q, fx) => { for (const e of column(fx, 3)) e.pos = [99, 1, -15] }), /^queue の tick 3 の 99,1,-15 が範囲の外/],
     ['from が to より大きい', () => edit(fx => { fx.region = { from: fx.region.to, to: fx.region.from } }), /^region の from が to より大きい/],
   ],
   expect: [
@@ -329,6 +454,12 @@ describe('見張りの規則 (見本)', () => {
     expect(parseTable(readme(ROWS).replace(/\n/g, '\r\n')).rows).toHaveLength(2)
     expect(checkCommitted(context({ readme: readme(ROWS).replace(/\n/g, '\r\n') }))).toEqual([])
   })
+  it('予約の列を持たない物も、持つ物も、一覧のとおりなら通る', () => {
+    const files = { 'lamp-off-delay': fixtureText(lamp), 'priority-on-vs-lamp': prioWithoutQueue() }
+    expect(checkCommitted(context({ files, queueNames: [] }))).toEqual([])
+    // 一覧は今は空 (道具と見張りだけを先に入れた)
+    expect(QUEUE_NAMES).toEqual([])
+  })
   it('規則の全部に壊し方がある', () => {
     expect(Object.keys(BREAKS).sort()).toEqual(Object.keys(RULES).sort())
   })
@@ -339,6 +470,116 @@ describe('見張りの規則 (見本)', () => {
       })
     }
   }
+})
+
+// 通るはずの列。どれも 26.3 で撮った値か、撮った値に 1 件足した物
+describe('見張りの規則 (予約の列で、落としてはいけない物)', () => {
+  const region: Fixture['region'] = { from: [0, 0, 0], to: [2, 2, 2] }
+  const check = (o: Pick<Fixture, 'ticks' | 'blocks' | 'inputs' | 'expect' | 'queue' | 'orderTotal'>) => {
+    const { name, description, mcVersion, startGameTime, generated } = structuredClone(prio)
+    const { ticks, blocks, inputs, expect, queue, orderTotal } = o
+    const fx: OracleFixture = { name, description, mcVersion, ticks, region, blocks, inputs, expect, queue, orderTotal, startGameTime, generated }
+    const def: Definition = { name, description, mcVersion, ticks, region, blocks, inputs }
+    return checkFixture(name, fixtureText(fx), { version: '26.3', definition: () => def }).problems.map(p => `${p.rule}: ${p.message}`)
+  }
+  const at = (tick: number, ...entries: FixtureQueueEntry[]): FixtureQueueTick => ({ tick, entries })
+  const one = (pos: FixtureQueueEntry['pos'], kind: Partial<FixtureQueueEntry>, delay: number, order = 0): FixtureQueueEntry =>
+    ({ pos, ...kind, delay, priority: 0, order })
+
+  const lampBlocks: Fixture['blocks'] = [
+    { pos: [0, 0, 0], block: 'stone' }, { pos: [1, 0, 0], block: 'stone' },
+    { pos: [0, 1, 0], block: 'lever[face=floor,facing=north,powered=false]' }, { pos: [1, 1, 0], block: 'redstone_lamp[lit=false]' },
+  ]
+  const broken = {
+    ticks: 10, blocks: lampBlocks,
+    inputs: [{ tick: 1, pos: [0, 1, 0], action: 'use' }, { tick: 3, pos: [0, 1, 0], action: 'use' }, { tick: 5, pos: [1, 1, 0], action: 'setblock', block: 'air' }] as Fixture['inputs'],
+    expect: [
+      { tick: 1, changes: [{ pos: [0, 1, 0], block: 'lever[face=floor,facing=north,powered=true]' }, { pos: [1, 1, 0], block: 'redstone_lamp[lit=true]' }] },
+      { tick: 3, changes: [{ pos: [0, 1, 0], block: 'lever[face=floor,facing=north,powered=false]' }] },
+      { tick: 5, changes: [{ pos: [1, 1, 0], block: 'air' }] },
+    ] as Fixture['expect'],
+    queue: [3, 4, 5, 6].map(t => at(t, one([1, 1, 0], { block: 'redstone_lamp' }, 7 - t))), orderTotal: 2,
+  }
+  it('壊した素子の予約が残る (予約の種類が、今のブロックと違う)', () => {
+    expect(check(broken)).toEqual([])
+  })
+  it('種類を今の盤面から引くと落ちる', () => {
+    const queue = broken.queue.map(t => ({ ...t, entries: t.entries.map(e => ({ ...e, block: t.tick >= 5 ? 'air' : e.block })) }))
+    expect(check({ ...broken, queue }).map(m => m.split(':')[0])).toContain('queueChain')
+  })
+
+  const soulSand: Fixture['blocks'] = [{ pos: [1, 0, 1], block: 'soul_sand' }]
+  const water = {
+    ticks: 8, blocks: soulSand, inputs: [{ tick: 2, pos: [1, 1, 1], action: 'setblock', block: 'water' }] as Fixture['inputs'],
+    expect: [{ tick: 2, changes: [{ pos: [1, 1, 1], block: 'water[level=0]' }] }] as Fixture['expect'],
+    queue: [2, 3, 4, 5, 6, 7, 8].map(t => at(t, ...(t <= 6 ? [one([1, 1, 1], { fluid: 'water' }, 7 - t)] : []), one([1, 1, 1], { block: 'water' }, 22 - t, 5))), orderTotal: 9,
+  }
+  it('同じ位置に、block の water と fluid の water が並ぶ', () => {
+    expect(check(water)).toEqual([])
+  })
+  it('同じ位置に、fluid の water と fluid の flowing_water が並ぶ', () => {
+    const queue = water.queue.map(t => ({ ...t, entries: t.tick <= 6 ? [...t.entries.slice(0, 1), one([1, 1, 1], { fluid: 'flowing_water' }, 7 - t.tick, 1), ...t.entries.slice(1)] : t.entries }))
+    expect(check({ ...water, queue })).toEqual([])
+  })
+  it('同じ位置に、全部同じ 2 件は並ばない', () => {
+    const queue = water.queue.map(t => ({ ...t, entries: t.tick <= 6 ? [t.entries[0], { ...t.entries[0], order: 1 }, ...t.entries.slice(1)] : t.entries }))
+    expect(check({ ...water, queue })).toContain('queue: tick 2: 1,1,1 の fluid water の予約が 2 つある')
+  })
+
+  it('同じ tick では、ブロックが先で流体が後 (優先度より先に見る)', () => {
+    const queue = [at(7, one([1, 1, 1], { block: 'water' }, 15, 5), { ...one([1, 1, 0], { fluid: 'water' }, 15, 6), priority: -3 })]
+    const o = { ...water, ticks: 7, expect: water.expect, queue: [...water.queue.slice(0, 5), ...queue], orderTotal: 9 }
+    expect(check(o)).toEqual([])
+    expect(check({ ...o, queue: [...o.queue.slice(0, 5), at(7, ...[...queue[0].entries].reverse())] })).toEqual(['queue: tick 7 の列が、発火の順に並んでいない'])
+  })
+  it('予約が無ければ [] と 0。盤面が動いても、その場で起きる変化 (ランプの点灯・レバー) は予約が要らない', () => {
+    expect(check({ ...broken, inputs: broken.inputs.slice(0, 1), expect: broken.expect.slice(0, 1), queue: [], orderTotal: 0 })).toEqual([])
+  })
+  it('入力の触れたマスは、(b) と (c) では見ない', () => {
+    const blocks: Fixture['blocks'] = [{ pos: [0, 0, 0], block: 'stone' }, { pos: [0, 1, 0], block: 'redstone_lamp[lit=true]' }]
+    const inputs = [{ tick: 2, pos: [0, 1, 0], action: 'setblock', block: 'redstone_lamp[lit=false]' }] as Fixture['inputs']
+    const expected = [{ tick: 2, changes: [{ pos: [0, 1, 0], block: 'redstone_lamp[lit=false]' }] }] as Fixture['expect']
+    expect(check({ ticks: 4, blocks, inputs, expect: expected, queue: [], orderTotal: 0 })).toEqual([])
+    const placed = [at(2, one([0, 1, 0], { block: 'redstone_lamp' }, 2)), at(3, one([0, 1, 0], { block: 'redstone_lamp' }, 1))]
+    expect(check({ ticks: 4, blocks, inputs, expect: expected, queue: placed, orderTotal: 1 })).toEqual([])
+    // 入力が無ければ、どちらも落ちる
+    expect(check({ ticks: 4, blocks, inputs: [], expect: expected, queue: placed, orderTotal: 1 })).toEqual([
+      expect.stringMatching(/^queueBoard: tick 2: 0,1,0 の redstone_lamp の lit が true から false/),
+      expect.stringMatching(/^queueBoard: tick 2: 0,1,0 の block redstone_lamp が残り 2 で現れた \(4 のはず\)/),
+    ])
+  })
+  /** 種類ごとに、状態が変わる 1 つ前の列の予約と、初めの残り遅延を見る */
+  const turns: [block: string, from: string, to: string, delays: number[]][] = [
+    ['repeater', 'repeater[delay=3,facing=west,locked=false,powered=false]', 'repeater[delay=3,facing=west,locked=false,powered=true]', [6]],
+    ['repeater', 'repeater[delay=1,facing=west,locked=false,powered=true]', 'repeater[delay=1,facing=west,locked=false,powered=false]', [2]],
+    ['comparator', 'comparator[facing=west,mode=compare,powered=false]', 'comparator[facing=west,mode=compare,powered=true]', [2]],
+    ['observer', 'observer[facing=west,powered=false]', 'observer[facing=west,powered=true]', [2]],
+    ['redstone_torch', 'redstone_torch[lit=true]', 'redstone_torch[lit=false]', [2, 160]],
+    ['redstone_wall_torch', 'redstone_wall_torch[facing=east,lit=false]', 'redstone_wall_torch[facing=east,lit=true]', [2, 160]],
+    ['redstone_lamp', 'redstone_lamp[lit=true]', 'redstone_lamp[lit=false]', [4]],
+    ['stone_button', 'stone_button[face=floor,facing=north,powered=true]', 'stone_button[face=floor,facing=north,powered=false]', [20]],
+    ['polished_blackstone_button', 'polished_blackstone_button[face=floor,facing=north,powered=true]', 'polished_blackstone_button[face=floor,facing=north,powered=false]', [20]],
+    ['oak_button', 'oak_button[face=floor,facing=north,powered=true]', 'oak_button[face=floor,facing=north,powered=false]', [30]],
+  ]
+  it.each(turns)('%s (%s → %s) は、残り %j で現れた予約が走って変わる', (block, from, to, delays) => {
+    for (const d of delays) {
+      const o = (start: number, length: number) => ({
+        ticks: start + length + 1, blocks: [{ pos: [0, 1, 0], block: from }] as Fixture['blocks'], inputs: [],
+        expect: [{ tick: start + length, changes: [{ pos: [0, 1, 0], block: to }] }] as Fixture['expect'],
+        queue: Array.from({ length }, (_, i) => at(start + i, one([0, 1, 0], { block }, length - i))), orderTotal: 1,
+      })
+      expect(check(o(1, d))).toEqual([])
+      expect(check(o(1, d + 1))).toEqual([`queueBoard: tick 1: 0,1,0 の block ${block} が残り ${d + 1} で現れた (${delays.join(' か ')} のはず)`])
+      const gone = o(1, d)
+      expect(check({ ...gone, queue: gone.queue.slice(0, -1).map(t => ({ ...t, entries: [{ ...t.entries[0], pos: [0, 1, 0] as [number, number, number] }] })) })
+        .some(m => m.startsWith(`queueBoard: tick ${1 + d}: 0,1,0 の ${block} の `))).toBe(true)
+    }
+  })
+  it.each([['dispenser', 4], ['dropper', 4], ['crafter', 4], ['detector_rail', 20], ['bubble_column', 5]] as const)('%s は、残り %d で現れる', (block, d) => {
+    const o = (n: number) => ({ ticks: 2, blocks: [{ pos: [0, 1, 0], block }] as Fixture['blocks'], inputs: [], expect: [], queue: [at(2, one([0, 1, 0], { block }, n))], orderTotal: 1 })
+    expect(check(o(d))).toEqual([])
+    expect(check(o(d + 1))).toEqual([`queueBoard: tick 2: 0,1,0 の block ${block} が残り ${d + 1} で現れた (${d} のはず)`])
+  })
 })
 
 describe('表の行の下書き', () => {

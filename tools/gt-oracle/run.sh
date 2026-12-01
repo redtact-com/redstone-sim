@@ -2,9 +2,10 @@
 # run.sh — 26.3 のオラクルを 1 コマンドで回す (docs/research/18 §4・#439)
 #
 # 使い方:
-#   GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh [--twice] [fixture名 ...]
+#   GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh [--twice | --solo] [fixture名 ...]
 #     fixture 名を省くと、縦切りの 2 本 (lever-wire-lamp・lamp-off-delay) を撮る。
-#     --twice は同じものを 2 回撮り、結果が一致するかも確かめる。
+#     --twice は同じものを 2 回撮り (2 回目は逆の順)、結果が一致するかも確かめる。
+#     --solo は 1 本ずつ別の起動で撮る (work/runs/<日時>-solo/<名前>/)。予約の列を置く時に要る (place-fixture.ts --solo)。
 #
 # 流れ: 採取系の commit と日時を決める (provenance.ts) → jar の取得 (fetch-jar.ts)
 #       → データパックと計画 (gen-datapack.ts) → Docker の中で javac と起動
@@ -25,7 +26,7 @@
 set -euo pipefail
 
 usage() {
-  sed -n '2,8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
@@ -43,15 +44,21 @@ DEFAULT_IMAGE="eclipse-temurin:25-jdk@sha256:ce2ef9d2d67a68de5e196d4de9d743327c4
 IMAGE="${GT_ORACLE_IMAGE:-$DEFAULT_IMAGE}"
 
 TWICE=0
+SOLO=0
 NAMES=()
 for a in "$@"; do
   case "$a" in
     --twice) TWICE=1 ;;
+    --solo) SOLO=1 ;;
     -h|--help) usage 0 ;;
     -*) echo "知らない引数: $a" >&2; usage 1 ;;
     *) NAMES+=("$a") ;;
   esac
 done
+if [[ $TWICE -eq 1 && $SOLO -eq 1 ]]; then
+  echo "--twice と --solo は一緒に使えない" >&2
+  exit 1
+fi
 if [[ ${#NAMES[@]} -eq 0 ]]; then
   NAMES=(lever-wire-lamp lamp-off-delay)
 fi
@@ -103,14 +110,16 @@ echo "    $(( $(now_ms) - T_BUILD )) ms"
 FAILED=0
 
 # --- 4〜6. 撮る → 写す → 比べる ----------------------------------------------
+# 使い方: run_once <run の名前> <fixture名 ...>
 run_once() {
   local label="$1"
+  shift
   local rel="work/runs/$STAMP-$label"
   local dir="$GT_DIR/$rel"
-  echo "==> 撮る ($label): ${NAMES[*]}"
+  echo "==> 撮る ($label): $*"
   mkdir -p "$dir/server"
   "${TSX[@]}" "$GT_DIR/provenance.ts" stamp --from "$PROVENANCE" --run "$dir"
-  "${TSX[@]}" "$GT_DIR/gen-datapack.ts" --run "$dir" --version "$VERSION" "${NAMES[@]}"
+  "${TSX[@]}" "$GT_DIR/gen-datapack.ts" --run "$dir" --version "$VERSION" "$@"
   local t0 code
   t0="$(now_ms)"
   set +e
@@ -138,10 +147,17 @@ run_once() {
   LAST_RUN="$dir"
 }
 
-run_once a
-FIRST_RUN="$LAST_RUN"
+if [[ $SOLO -eq 1 ]]; then
+  for name in "${NAMES[@]}"; do run_once "solo/$name" "$name"; done
+else
+  run_once a "${NAMES[@]}"
+fi
 if [[ $TWICE -eq 1 ]]; then
-  run_once b
+  FIRST_RUN="$LAST_RUN"
+  # 逆の順で撮る。同じ順の 2 回では、前の 1 本からの持ち越しが同じように入って気づけない
+  REVERSED=()
+  for (( i = ${#NAMES[@]} - 1; i >= 0; i-- )); do REVERSED+=("${NAMES[i]}"); done
+  run_once b "${REVERSED[@]}"
   echo "==> 2 回の結果を比べる"
   "${TSX[@]}" "$GT_DIR/compare.ts" --same "$FIRST_RUN" "$LAST_RUN" || FAILED=1
 fi
