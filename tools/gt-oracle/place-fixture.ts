@@ -269,6 +269,9 @@ export function placeFixtures(o: PlaceOptions): PlaceResult {
   const fresh = [...planned].filter(n => !placed.includes(n))
   if (o.check && fresh.length > 0) problems.push(`--check なのに、置いていない物を撮っている: ${fresh.join('・')}`)
   if (o.check && placed.length === 0) problems.push('--check なのに、置いてある物が無い')
+  // 綴りの間違いを黙って通すと、列を書くはずの物が列なしのまま終わる
+  const unknown = o.queueNames.filter(n => !planned.has(n))
+  if (unknown.length > 0) problems.push(`予約の列を持つ一覧 (QUEUE_NAMES) にあるのに、撮っていない物がある: ${unknown.join('・')}`)
 
   for (const def of a.plan.fixtures) {
     const ra = a.results.get(def.name)

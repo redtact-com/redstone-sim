@@ -473,6 +473,13 @@ describe('予約の列', () => {
       writeFileSync(placedPath(PRIO), fixtureText({ ...fx, description: fx.description + '。' }))
       expectStopped(placeWithQueue([PRIO], '2'), /priority-on-vs-lamp: description が違う/, placedFiles())
     })
+    it('一覧の綴りを間違えたら、列なしのまま終わらずに止まる', () => {
+      const before = placedFiles()
+      queueNames = [PRIO, 'priority-on-vs-lanp']
+      twice([LAMP, PRIO], '2', 300)
+      expectStopped(place2('--solo', solo([PRIO], '2', 6000)), /QUEUE_NAMES\) にあるのに、撮っていない物がある: priority-on-vs-lanp$/m, before)
+      expectStopped(place2('--check'), /撮っていない物がある: priority-on-vs-lanp$/m, before)
+    })
     it('1 本だけの run が無ければ止まる (足す)', () => {
       const before = placedFiles()
       queueNames = [PRIO]
