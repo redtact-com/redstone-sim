@@ -51,19 +51,20 @@ export interface ResolvedDefinition {
   source: string
 }
 
-export function resolveDefinition(name: string): ResolvedDefinition {
-  for (const dir of [definitionsDir, harnessDefinitionsDir]) {
-    const path = join(dir, `${name}.json`)
+export function resolveDefinition(name: string, root: string = repoRoot): ResolvedDefinition {
+  for (const rel of ['tools/gt-oracle/definitions', 'tools/mc-harness/fixtures']) {
+    const source = `${rel}/${name}.json`
+    const path = join(root, source)
     if (existsSync(path)) {
       const def = JSON.parse(readFileSync(path, 'utf-8')) as Definition
       if (def.name !== name) throw new Error(`${path}: name が ${def.name} でファイル名と違う`)
-      return { def, source: path.slice(repoRoot.length + 1) }
+      return { def, source }
     }
   }
   throw new Error(`定義が無い: ${name} (tools/gt-oracle/definitions/ と tools/mc-harness/fixtures/ を見た)`)
 }
 
-const SUPPORTED_ACTIONS = new Set(['use', 'setblock', 'summon', 'kill', 'item'])
+export const SUPPORTED_ACTIONS: ReadonlySet<string> = new Set(['use', 'setblock', 'summon', 'kill', 'item'])
 
 /** O1 で撮れない所を並べる。空なら撮れる */
 export function unsupported(def: Definition): string[] {
@@ -154,7 +155,7 @@ export function packFormatOf(versionJson: { pack_version: { data_major: number }
 }
 
 export function writeRun(runDir: string, version: string, names: readonly string[]): Plan {
-  const defs = names.map(resolveDefinition)
+  const defs = names.map(n => resolveDefinition(n))
   const problems = defs.flatMap(({ def }) => unsupported(def).map(p => `${def.name}: ${p}`))
   if (problems.length > 0) throw new Error(`O1 で撮れない定義がある:\n  ${problems.join('\n  ')}`)
 

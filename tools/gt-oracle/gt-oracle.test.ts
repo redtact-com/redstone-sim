@@ -1,13 +1,17 @@
-import { describe, it, expect } from 'vitest'
-import { readFileSync, readdirSync } from 'node:fs'
+import { afterAll, describe, it, expect } from 'vitest'
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   buildDatapack, buildPlan, definitionsDir, FROZEN_RULES, harnessDefinitionsDir, resolveDefinition, unsupported,
   type Definition,
 } from './gen-datapack.js'
-import { resultToFixture, type OracleResult } from './to-fixture.js'
-import { diffAgainstBaseline, diffRuns, formatBaselineReport } from './compare.js'
-import { parseBundleList } from './fetch-jar.js'
+import { fixtureText, resultToFixture, type OracleResult } from './to-fixture.js'
+import { diffAgainstBaseline, diffRuns, formatBaselineReport, rawBoards } from './compare.js'
+import { extractedProblems, KNOWN_SERVER_SHA1, parseBundleList } from './fetch-jar.js'
+import { repoRoot, type Provenance, type RunProvenance } from './provenance.js'
 import type { Fixture } from '../../packages/sim/test/fixture-runner.js'
 
 // 実機 (26.3 の jar) を使わずに確かめられる部分だけを見る。
@@ -15,9 +19,38 @@ import type { Fixture } from '../../packages/sim/test/fixture-runner.js'
 
 const lamp = resolveDefinition('lamp-off-delay')
 
+/**
+ * 1.21.1 の定義 (tools/mc-harness/fixtures) に相手が無い、26.3 だけの定義。ここに名指しした物のほかは、
+ * 相手が無ければ落ちる (綴りの間違いと、定義でない json の持ち込みを止める)。
+ * priority-* は優先度 (TickPriority) を、repeater-locked-front-update は locked だけが変わった時の前方更新 (V07 §4.12) を見張る物。
+ * 定義の出どころは #449 のコメント
+ */
+const ONLY_26_3 = [
+  'priority-face-to-face',
+  'priority-off-vs-self-off',
+  'priority-on-vs-button',
+  'priority-on-vs-lamp',
+  'priority-on-vs-self-off-lock',
+  'priority-series-vs-self-off',
+  'priority-side-lock',
+  'repeater-locked-front-update',
+]
+
 describe('定義 (tools/gt-oracle/definitions)', () => {
-  it('1.21.1 の定義と player と mcVersion のほかは同じ (同じ回路で比べる)', () => {
-    for (const f of readdirSync(definitionsDir).filter(n => n.endsWith('.json'))) {
+  it('26.3 だけの定義は名指しした物だけで、形が定義の欄だけ', () => {
+    const harness = new Set(readdirSync(harnessDefinitionsDir))
+    const alone = readdirSync(definitionsDir).filter(f => f.endsWith('.json') && !harness.has(f)).sort()
+    expect(alone).toEqual(ONLY_26_3.map(n => `${n}.json`))
+    for (const name of ONLY_26_3) {
+      const def = JSON.parse(readFileSync(join(definitionsDir, `${name}.json`), 'utf-8')) as Definition
+      expect(Object.keys(def), name).toEqual(['name', 'description', 'mcVersion', 'ticks', 'region', 'blocks', 'inputs'])
+      expect([def.name, def.mcVersion], name).toEqual([name, '26.3'])
+      expect(unsupported(def), name).toEqual([])
+    }
+  })
+
+  it('ほかは、1.21.1 の定義と player と mcVersion のほかは同じ (同じ回路で比べる)', () => {
+    for (const f of readdirSync(definitionsDir).filter(f => f.endsWith('.json')).filter(n => !ONLY_26_3.includes(n.replace(/\.json$/, '')))) {
       const ours = JSON.parse(readFileSync(join(definitionsDir, f), 'utf-8')) as Definition
       const theirs = JSON.parse(readFileSync(join(harnessDefinitionsDir, f), 'utf-8')) as Definition
       const { player: _p, mcVersion: _a, ...a } = theirs
@@ -85,6 +118,98 @@ describe('bundler の一覧', () => {
   })
 })
 
+describe('展開した jar の確かめ', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gt-jar-'))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  const sha = (s: string) => createHash('sha256').update(s).digest('hex')
+  mkdirSync(join(dir, 'libs'))
+  writeFileSync(join(dir, 'server-26.3.jar'), 'inner')
+  writeFileSync(join(dir, 'libs', 'a-1.jar'), 'a')
+  const lists = {
+    inner: { sha256: sha('inner'), id: '26.3', path: '26.3/server-26.3.jar' },
+    libs: [{ sha256: sha('a'), id: 'com.example:a:1', path: 'com/example/a-1.jar' }],
+  }
+
+  it('一覧の sha256 と合えば何も出ない', () => {
+    expect(extractedProblems(dir, lists)).toEqual([])
+  })
+  it('中身が変わった物・無い物・一覧に無い物を出す', () => {
+    writeFileSync(join(dir, 'libs', 'a-1.jar'), 'b')
+    writeFileSync(join(dir, 'libs', 'extra.jar'), 'x')
+    rmSync(join(dir, 'server-26.3.jar'))
+    expect(extractedProblems(dir, lists)).toEqual(['26.3 が無い', 'com.example:a:1 の sha256 が違う', '一覧に無い物がある: libs/extra.jar'])
+  })
+  it('撮る版の sha1 を定数で持つ', () => {
+    expect(KNOWN_SERVER_SHA1['26.3']).toMatch(/^[0-9a-f]{40}$/)
+  })
+})
+
+describe('run.sh', () => {
+  const sh = readFileSync(join(definitionsDir, '..', 'run.sh'), 'utf-8')
+  it('既定のイメージは digest で固定する', () => {
+    expect(sh).toMatch(/^DEFAULT_IMAGE="[^"@]+@sha256:[0-9a-f]{64}"$/m)
+  })
+  it('使うイメージと既定のイメージを provenance.ts に渡し、docker run は 2 つとも、渡したイメージで動かす', () => {
+    expect(sh).toMatch(/^IMAGE="\$\{GT_ORACLE_IMAGE:-\$DEFAULT_IMAGE\}"$/m)
+    expect(sh.split(/^(?:DEFAULT_)?IMAGE=/m)).toHaveLength(3)
+    expect(/^.*\/provenance\.ts" decide .*$/m.exec(sh)![0]).toContain(' --image "$IMAGE" --default-image "$DEFAULT_IMAGE" ')
+    const runs = [...sh.matchAll(/^ *docker run .*\\\n/gm)].map(m => m[0])
+    expect(runs).toHaveLength(2)
+    expect(sh.split('docker run')).toHaveLength(3)
+    for (const r of runs) expect(r).toMatch(/^ *docker run "\$\{DOCKER_ARGS\[@\]\}" -w \S+ "\$IMAGE" \\\n$/)
+  })
+  it('採取系の commit と日時は、jar を取る前に 1 回だけ決め、run ごとに書く', () => {
+    const at = (s: string) => { expect(sh.split(s), s).toHaveLength(2); return sh.indexOf(s) }
+    expect(at('/provenance.ts" decide')).toBeLessThan(at('/fetch-jar.ts"'))
+    expect(at('/provenance.ts" stamp')).toBeLessThan(at('/gen-datapack.ts"'))
+  })
+})
+
+// 画面からの入口 (main) を、子プロセスとして呼ぶ。引数の取り違えは、関数を呼ぶ試験では見えない
+describe('画面からの入口', { timeout: 60_000 }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gt-main-'))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  const main = (file: string, ...args: string[]) =>
+    spawnSync(process.execPath, ['--import', 'tsx', join('tools', 'gt-oracle', file), ...args], { cwd: repoRoot, encoding: 'utf-8' })
+  const readJson = <T>(path: string) => JSON.parse(readFileSync(path, 'utf-8')) as T
+  const out = join(dir, 'decided.json')
+  const runs = [join(dir, 'a'), join(dir, 'b')]
+
+  it('provenance.ts decide は、渡した版とイメージで決め、替えたイメージを problems に書く', () => {
+    const r = main('provenance.ts', 'decide', '--version', '26.3', '--image', 'x', '--default-image', 'y', '--out', out)
+    expect(r.status, r.stderr).toBe(0)
+    const p = readJson<Provenance>(out)
+    expect([p.mc, p.image]).toEqual(['26.3', 'x'])
+    expect(p.problems).toContain('Java のイメージを替えている: x')
+    expect(r.stdout).toContain('    この run は conformance に置けない: Java のイメージを替えている: x\n')
+  })
+  it('provenance.ts stamp は、決めた物をそのまま写し、起動ごとの番号を足す', () => {
+    for (const run of runs) {
+      mkdirSync(join(run, 'results'), { recursive: true })
+      expect(main('provenance.ts', 'stamp', '--from', out, '--run', run).status).toBe(0)
+    }
+    const [a, b] = runs.map(run => readJson<RunProvenance>(join(run, 'provenance.json')))
+    const { runId, ...rest } = a
+    expect(rest).toEqual(readJson<Provenance>(out))
+    expect(runId).not.toBe(b.runId)
+    const again = main('provenance.ts', 'stamp', '--from', out, '--run', runs[0])
+    expect([again.status, again.stderr]).toEqual([1, expect.stringContaining('既にある')])
+  })
+  it('provenance.ts は、引数が足りなければ終了コード 1', () => {
+    expect(main('provenance.ts', 'decide', '--version', '26.3')).toMatchObject({ status: 1, stderr: expect.stringContaining('--image が無い') })
+    expect(main('provenance.ts', 'other')).toMatchObject({ status: 1, stderr: expect.stringContaining('使い方') })
+  })
+  it('place-fixture.ts は、引数なしなら終了コード 2、置けない run なら 1', () => {
+    expect(main('place-fixture.ts')).toMatchObject({ status: 2, stdout: '', stderr: expect.stringContaining('使い方') })
+    // 計画が空なので、ほかの確かめが効かなくなっても、本物の置き場に書く物が無い
+    for (const run of runs) writeFileSync(join(run, 'plan.json'), JSON.stringify({ mc: '26.3', fixtures: [] }))
+    const r = main('place-fixture.ts', '--run', runs[0], '--same', runs[1])
+    expect([r.status, r.stdout]).toEqual([1, ''])
+    expect(r.stderr).toContain('a: 撮った時に Java のイメージを替えている: x\n')
+    expect(r.stderr).toContain('何も書いていない')
+  })
+})
+
 // lamp-off-delay の実機の結果を模した物。文字列は Driver が書く形 (名前空間つき・キーは状態の定義の順)
 function fakeResult(overrides: { tick14Lamp?: string } = {}): OracleResult {
   const plan = buildPlan('26.3', [lamp])
@@ -132,7 +257,16 @@ describe('結果を fixture の形に写す', () => {
       at: meta.at, mc: '26.3', carpet: 'none', oracle: { name: 'gt-oracle', commit: 'abc1234', dataVersion: 5023 },
     })
     expect(fixture.startGameTime).toBe(999)
-    expect(fixture).not.toHaveProperty('source')
+    expect(Object.keys(fixture)).toEqual(
+      ['name', 'description', 'mcVersion', 'ticks', 'region', 'blocks', 'inputs', 'expect', 'startGameTime', 'generated'])
+    expect(fixtureText(fixture)).toBe(JSON.stringify(fixture, null, 2) + '\n')
+  })
+  it('skipUntil・skipReason・定義の空の expect は写さず、知らない欄は断る', () => {
+    const { fixture } = resultToFixture({ ...def, skipUntil: 'x', skipReason: 'y', expect: [] } as typeof def, fakeResult(), meta)
+    expect(fixture).not.toHaveProperty('skipUntil')
+    expect(fixture).not.toHaveProperty('skipReason')
+    expect(fixture.expect).toEqual(baseline121.expect)
+    expect(() => resultToFixture({ ...def, scheduled: [] } as typeof def, fakeResult(), meta)).toThrow('知らない欄')
   })
   it('settle 後が定義と違えば座標つきで返す', () => {
     const r = fakeResult()
@@ -143,6 +277,8 @@ describe('結果を fixture の形に写す', () => {
   })
   it('オラクルが失敗した結果は写さない', () => {
     expect(() => resultToFixture(def, { ...fakeResult(), error: 'boom' }, meta)).toThrow('失敗')
+    expect(() => resultToFixture(def, { ...fakeResult(), name: 'x' }, meta)).toThrow('結果の name が x')
+    expect(() => resultToFixture(def, { ...fakeResult(), ticks: fakeResult().ticks.slice(1) }, meta)).toThrow('tick -1')
   })
 })
 
@@ -155,6 +291,14 @@ describe('1.21.1 の expect と比べる', () => {
     const rows = diffAgainstBaseline(baseline121, fixture as unknown as Fixture)
     expect(rows).toEqual([])
     expect(formatBaselineReport('lamp-off-delay', '1.21.1', '26.3', rows)).toContain('差は無い')
+  })
+  it('材質だけの替わりも、畳まずに差に数える', () => {
+    const fx = structuredClone(baseline121)
+    fx.expect = [...fx.expect, { tick: 15, changes: [{ pos: [0, 0, 0], block: 'white_wool' }] }]
+    expect(diffAgainstBaseline(baseline121, fx).map(r => [r.tick, r.pos, r.expected, r.actual])).toEqual(
+      [15, 16, 17, 18].map(t => [t, '0,0,0', 'stone', 'white_wool']))
+    // 先頭が tick -1 (blocks)、tick t は t + 1 番目
+    expect(rawBoards(fx)).toHaveLength(fx.ticks + 2)
   })
   it('差は tick・座標・期待・実際で出る', () => {
     const { fixture } = resultToFixture(def, fakeResult({ tick14Lamp: 'minecraft:redstone_lamp[lit=true]' }), meta)
