@@ -292,6 +292,11 @@ const BREAKS: Record<Rule, Break[]> = {
     ['(b) 列を全部消す', () => editPrio(fx => { fx.queue = []; fx.orderTotal = 0 }), /^tick 7: -1,1,-16 の repeater の powered/],
     ['(b) 1 つ前の列の予約が、残り 1 でない', () => editQueue((_q, fx) => { for (const t of [5, 6]) column(fx, t).find(e => e.block === 'repeater')!.delay += 1; for (const t of [5, 6]) column(fx, t).sort((x, y) => x.delay - y.delay || x.priority - y.priority); fx.queue!.find(q => q.tick === 7)!.entries.unshift(repeaterEntry(1)) }),
       /^tick 7: -1,1,-16 の repeater の powered/],
+    ['(d) ランプの一生の優先度を替える', () => editQueue(q => { for (const t of q) for (const e of t.entries) if (e.order === 4) e.priority = -1 }),
+      /^tick 7: -2,1,-15 の block redstone_lamp の優先度が -1 \(0 のはず\)/],
+    ['(d) リピーターの一生の優先度を、使われていない 1 にする', () => editQueue(q => {
+      for (const t of q) { for (const e of t.entries) if (e.block === 'repeater') e.priority = 1; t.entries.sort((x, y) => x.delay - y.delay || x.priority - y.priority) }
+    }), /^tick 5: -1,1,-16 の block repeater の優先度が 1 \(-3 か -2 か -1 か 0 のはず\)/],
     ['(c) リピーターの予約の初めの列を消す', () => editQueue((_q, fx) => { column(fx, 5).shift() }), /^tick 6: -1,1,-16 の block repeater が残り 1 で現れた \(2 のはず\)/],
     ['(c) ランプの予約の初めの列を消す', () => editQueue(q => { q.splice(4, 1) }), /^tick 8: -2,1,-15 の block redstone_lamp が残り 3 で現れた \(4 のはず\)/],
   ],
@@ -531,11 +536,30 @@ describe('見張りの規則 (予約の列で、落としてはいけない物)'
     expect(check({ ...water, queue })).toContain('queue: tick 2: 1,1,1 の fluid water の予約が 2 つある')
   })
 
-  it('同じ tick では、ブロックが先で流体が後 (優先度より先に見る)', () => {
-    const queue = [at(7, one([1, 1, 1], { block: 'water' }, 15, 5), { ...one([1, 1, 0], { fluid: 'water' }, 15, 6), priority: -3 })]
-    const o = { ...water, ticks: 7, expect: water.expect, queue: [...water.queue.slice(0, 5), ...queue], orderTotal: 9 }
-    expect(check(o)).toEqual([])
-    expect(check({ ...o, queue: [...o.queue.slice(0, 5), at(7, ...[...queue[0].entries].reverse())] })).toEqual(['queue: tick 7 の列が、発火の順に並んでいない'])
+  it('同じ tick では、ブロックが先で流体が後 (番号より先に見る)', () => {
+    // 流体 (番号 0) と同じ tick に走るブロックの予約 (番号 6) が、後から入る
+    const queue = water.queue.map(t => (t.tick >= 4 && t.tick <= 6 ? at(t.tick, one([1, 0, 1], { block: 'soul_sand' }, 7 - t.tick, 6), ...t.entries) : t))
+    expect(check({ ...water, queue })).toEqual([])
+    const swapped = queue.map(t => (t.tick === 4 ? at(4, t.entries[1], t.entries[0], t.entries[2]) : t))
+    expect(check({ ...water, queue: swapped })).toEqual(['queue: tick 4 の列が、発火の順に並んでいない'])
+  })
+  // (d) 優先度は、種類ごとに決まった値だけ
+  const PRIORITIES: [kind: Partial<FixtureQueueEntry>, passes: number[]][] = [
+    [{ block: 'repeater' }, [-3, -2, -1, 0]], [{ block: 'comparator' }, [-1, 0]], [{ block: 'redstone_lamp' }, [0]], [{ block: 'observer' }, [0]],
+    [{ block: 'redstone_torch' }, [0]], [{ block: 'stone_button' }, [0]], [{ block: 'dispenser' }, [0]], [{ block: 'soul_sand' }, [0]], [{ fluid: 'water' }, [0]],
+    // 流体の名前がダイオードと同じでも、流体として見る
+    [{ fluid: 'repeater' }, [0]],
+  ]
+  it.each(PRIORITIES)('%j の優先度は %j だけ', (kind, passes) => {
+    for (const priority of [-3, -2, -1, 0, 1, 2, 3]) {
+      const blocks: Fixture['blocks'] = [{ pos: [0, 1, 0], block: kind.block ?? 'stone' }]
+      // 入力の触れたマスでも見る ((c) の遅延は見ない)
+      const inputs = [{ tick: 1, pos: [0, 1, 0], action: 'use' }] as Fixture['inputs']
+      const queue = [at(1, { ...one([0, 1, 0], kind, 1), priority })]
+      const name = kind.block ? `block ${kind.block}` : `fluid ${kind.fluid}`
+      expect(check({ ticks: 2, blocks, inputs, expect: [], queue, orderTotal: 1 }), String(priority)).toEqual(
+        passes.includes(priority) ? [] : [`queueBoard: tick 1: 0,1,0 の ${name} の優先度が ${priority} (${passes.join(' か ')} のはず)`])
+    }
   })
   it('予約が無ければ [] と 0。盤面が動いても、その場で起きる変化 (ランプの点灯・レバー) は予約が要らない', () => {
     expect(check({ ...broken, inputs: broken.inputs.slice(0, 1), expect: broken.expect.slice(0, 1), queue: [], orderTotal: 0 })).toEqual([])

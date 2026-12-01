@@ -34,7 +34,7 @@ export const RULES = {
   startGameTime: 'startGameTime は 0 以上の整数',
   queue: '予約の列の値と並び (tick は昇順で 0〜ticks・鍵と番号が重ならない・発火の順・最初の列の最小の番号は 0) と、orderTotal との釣り合い',
   queueChain: '予約は、消えるまで同じ番号・同じ優先度で残り遅延が 1 ずつ減り、新しい予約の番号は前に出た全部より大きい',
-  queueBoard: '予約の列が盤面と合う (予約した種類がその位置にあった・点滅の 1 つ前の列に残り 1 の予約がある・初めの残り遅延が種類の遅延)',
+  queueBoard: '予約の列が盤面と種類に合う (予約した種類がその位置にあった・点滅の 1 つ前の列に残り 1 の予約がある・初めの残り遅延と優先度が種類の値)',
   queueNames: 'queue を持つのは QUEUE_NAMES の名前だけで、その名前は必ず持つ',
   state: 'blockstate が書く形 (名前空間なし・キー昇順)',
   region: '座標が範囲の中で、blocks に重なりが無い',
@@ -361,6 +361,12 @@ const SCHEDULE_DELAYS: Readonly<Record<string, readonly number[]>> = {
   stone_button: [20], polished_blackstone_button: [20], dispenser: [4], dropper: [4], crafter: [4], detector_rail: [20], bubble_column: [5],
 }
 
+/**
+ * 種類ごとの優先度 (docs/vanilla/02 §3.2)。優先度を名指しして積むのはダイオードだけで、ほかの全部のブロックと流体は 0、
+ * 1〜3 は使われていない。リピーターの 0 は、置いた直後の 1 gt の予約 (07 §4.13)
+ */
+const PRIORITIES: Readonly<Record<string, readonly number[]>> = { repeater: [-3, -2, -1, 0], comparator: [-1, 0] }
+
 /** 予約が走らないと起きない状態の変化。プロパティの名前と、変わる前の値 (どちら向きでも予約が要るなら null) */
 function scheduledChange(block: string): [property: string, from: string | null] | null {
   if (block === 'repeater' || block === 'comparator' || block === 'observer') return ['powered', null]
@@ -373,7 +379,7 @@ function scheduledChange(block: string): [property: string, from: string | null]
 const blockName = (state: string): string => state.replace(/^minecraft:/, '').replace(/[[{].*$/, '')
 const property = (state: string, key: string): string | undefined => new RegExp(`[[,]${key}=([^,\\]]+)`).exec(state)?.[1]
 
-/** 予約の列を盤面と照らす。盤面は expect を積んだ物で、入力の触れたマスは (a) のほかでは見ない */
+/** 予約の列を盤面と照らす。盤面は expect を積んだ物で、入力の触れたマスは (b) と (c) では見ない */
 function queueBoardIssues(fx: Fixture): string[] {
   const out: string[] = []
   const boards = rawBoards(fx)
@@ -413,6 +419,11 @@ function queueBoardIssues(fx: Fixture): string[] {
         ? (state ? [2 * Number(property(state, 'delay'))] : undefined)
         : SCHEDULE_DELAYS[e.block] ?? (e.block.endsWith('_button') ? [30] : undefined)
       if (delays && !delays.includes(e.delay)) out.push(`tick ${t}: ${queueKey(e)} が残り ${e.delay} で現れた (${delays.join(' か ')} のはず)`)
+    }
+    // (d) 優先度が、その種類の値
+    for (const e of column) {
+      const priorities = PRIORITIES[e.block ?? ''] ?? [0]
+      if (!priorities.includes(e.priority)) out.push(`tick ${t}: ${queueKey(e)} の優先度が ${e.priority} (${priorities.join(' か ')} のはず)`)
     }
   }
   return out
