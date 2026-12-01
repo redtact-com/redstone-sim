@@ -230,7 +230,11 @@ export function queueProblems(def: Pick<PlanFixture, 'name' | 'ticks' | 'region'
   const outside = (e: FixtureQueueEntry) => e.pos.some((v, i) => v < Math.min(from[i], to[i]) || v > Math.max(from[i], to[i]))
   first('範囲の外の予約がある', result.ticks.find(t => t.queue!.some(outside)), t => show(t.queue!.filter(outside)))
 
-  const queue = queueOf(result)
+  let queue: FixtureQueueTick[]
+  try { queue = queueOf(result) } catch (e) {
+    bad(`予約の列を写せない: ${e instanceof Error ? e.message : String(e)}`)
+    return out
+  }
   for (const issues of [columnIssues(queue), chainIssues(queue, def.ticks)]) {
     if (issues.length > 0) bad(`予約の列が崩れている (tick ${issues[0].tick}): ${issues[0].message}${issues.length > 1 ? ` (ほか ${issues.length - 1} 件)` : ''}`)
   }
