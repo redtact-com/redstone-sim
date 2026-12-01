@@ -257,7 +257,7 @@ spec-drift.sh と同じ正規化 (改行コード・行末の空白・空行を�
    - 書き込みの中では撤去フックは走らない。onPlace は走る (strict は走らない)。BlockEntity の取り外しの副作用も無い (256)。
    - SU が出る (strict は 16 を含むので出ない)。
    - setChanged は BlockEntity#setChanged の既定どおり、その位置から CU を出す。アナログ出力の有無を見ず、strict でも出る。後始末の CU より前である。データの入った /setblock では CU が 2 回届きうる [26.3 読解: BlockInput#place・BlockEntity#setChanged]。
-3. strict でなければ後始末 (ServerLevel#updateNeighboursOnBlockSet): 種類が変わっていれば古い状態の撤去フック → 6 方向へ NC (送り主は今のブロック) → 今の状態がアナログ出力を持てば CU。
+3. strict でなければ後始末 (ServerLevel#updateNeighboursOnBlockSet): 初めにその位置の状態を 1 回だけ読む。種類が変わっていれば古い状態の撤去フック → 6 方向へ NC (送り主は初めに読んだブロック) → 初めに読んだ状態がアナログ出力を持てば CU。撤去フックと NC の後に読み直さない (→ 04 §4.11)。
 
 | 点 | 1.21.1 | 26.3 | 効き |
 |---|---|---|---|
