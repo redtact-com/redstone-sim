@@ -1,0 +1,22 @@
+{
+  "name": "repeater-locked-front-update",
+  "description": "リピーターの locked だけが変わった時 (外す向き・消灯中) に、前方更新が F と F の下に出るかを見る (V07 §4.12・§8 P-3)。初めの locked=true は側面と食い違う値 (V07 §5.1。近隣更新では直らない) で、t2 にレバーを切ると、t6 に側面のランプが最初に消え、その形状更新で locked だけが false になり、前方更新が F のランプ (1 件の方) と F の下のランプ (5 件の方) に次の消灯 (t10) を積ませる。t7 に点けて t8 に切った後、この 2 つは t10 に、側面のランプは t12 に消える (前方更新が無ければ 3 つとも t12)",
+  "mcVersion": "26.3",
+  "ticks": 14,
+  "region": {"from": [0, 0, 0], "to": [1, 1, 1]},
+  "blocks": [
+    {"pos": [0, 0, 0], "block": "stone"},
+    {"pos": [1, 0, 0], "block": "redstone_lamp[lit=true]"},
+    {"pos": [0, 0, 1], "block": "stone"},
+    {"pos": [1, 0, 1], "block": "stone"},
+    {"pos": [0, 1, 0], "block": "repeater[delay=1,facing=west,locked=true,powered=false]"},
+    {"pos": [1, 1, 0], "block": "redstone_lamp[lit=true]"},
+    {"pos": [0, 1, 1], "block": "redstone_lamp[lit=true]"},
+    {"pos": [1, 1, 1], "block": "lever[face=floor,facing=north,powered=true]"}
+  ],
+  "inputs": [
+    {"tick": 2, "pos": [1, 1, 1], "action": "use"},
+    {"tick": 7, "pos": [1, 1, 1], "action": "use"},
+    {"tick": 8, "pos": [1, 1, 1], "action": "use"}
+  ]
+}

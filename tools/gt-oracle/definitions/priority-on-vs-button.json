@@ -1,0 +1,40 @@
+{
+  "name": "priority-on-vs-button",
+  "description": "リピーターの ON (-1) が、石のボタンの戻り (0) より先に走る。ボタンとほかの部品の間にチャンクの境目 (z = 0) がある",
+  "mcVersion": "26.3",
+  "ticks": 64,
+  "region": {"from": [15, 0, -2], "to": [19, 1, 1]},
+  "blocks": [
+    {"pos": [15, 0, -2], "block": "stone"},
+    {"pos": [15, 0, -1], "block": "stone"},
+    {"pos": [15, 0, 0], "block": "stone"},
+    {"pos": [15, 0, 1], "block": "stone"},
+    {"pos": [16, 0, -2], "block": "stone"},
+    {"pos": [16, 0, -1], "block": "stone"},
+    {"pos": [16, 0, 0], "block": "stone"},
+    {"pos": [16, 0, 1], "block": "stone"},
+    {"pos": [17, 0, -2], "block": "stone"},
+    {"pos": [17, 0, -1], "block": "stone"},
+    {"pos": [17, 0, 0], "block": "stone"},
+    {"pos": [17, 0, 1], "block": "stone"},
+    {"pos": [18, 0, -2], "block": "stone"},
+    {"pos": [18, 0, -1], "block": "stone"},
+    {"pos": [18, 0, 0], "block": "stone"},
+    {"pos": [18, 0, 1], "block": "stone"},
+    {"pos": [19, 0, -2], "block": "stone"},
+    {"pos": [19, 0, -1], "block": "stone"},
+    {"pos": [19, 0, 0], "block": "stone"},
+    {"pos": [19, 0, 1], "block": "stone"},
+    {"pos": [16, 1, -1], "block": "lever[face=floor,facing=north,powered=false]"},
+    {"pos": [17, 1, -1], "block": "repeater[delay=1,facing=west,locked=false,powered=false]"},
+    {"pos": [18, 1, -1], "block": "redstone_lamp[lit=false]"},
+    {"pos": [18, 1, 0], "block": "stone_button[face=floor,facing=north,powered=false]"}
+  ],
+  "inputs": [
+    {"tick": 4, "pos": [16, 1, -1], "action": "use"},
+    {"tick": 7, "pos": [16, 1, -1], "action": "use"},
+    {"tick": 7, "pos": [18, 1, 0], "action": "use"},
+    {"tick": 25, "pos": [16, 1, -1], "action": "use"},
+    {"tick": 26, "pos": [16, 1, -1], "action": "use"}
+  ]
+}

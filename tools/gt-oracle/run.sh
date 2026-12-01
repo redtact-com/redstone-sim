@@ -6,19 +6,21 @@
 #     fixture 名を省くと、縦切りの 2 本 (lever-wire-lamp・lamp-off-delay) を撮る。
 #     --twice は同じものを 2 回撮り、結果が一致するかも確かめる。
 #
-# 流れ: jar の取得 (fetch-jar.ts) → データパックと計画 (gen-datapack.ts) → Docker の中で javac と起動
+# 流れ: 採取系の commit と日時を決める (provenance.ts) → jar の取得 (fetch-jar.ts)
+#       → データパックと計画 (gen-datapack.ts) → Docker の中で javac と起動
 #       → fixture の形に写す (to-fixture.ts) → 1.21.1 の expect と比べる (compare.ts)
+#       conformance/ に置くのは、この後に place-fixture.ts で行う (README「撮ってコミットする手順」)
 #
 # 決まり:
 #   - Minecraft の EULA (https://aka.ms/MinecraftEULA) に同意したうえで GT_ORACLE_ACCEPT_EULA=true を付ける。
 #     付いていなければ何も取らずに止まる。CI では動かさない
-#   - Java 25 はシステムに入れず、公開イメージ (既定 eclipse-temurin:25-jdk) の中でビルドして動かす。
+#   - Java 25 はシステムに入れず、公開イメージ (既定は digest で固定した eclipse-temurin:25-jdk) の中でビルドして動かす。
 #     コンテナはネットワークなし。ワールドはコンテナの tmpfs に作って捨てる
 #   - jar・展開した物・class・結果は tools/gt-oracle/work/ (gitignore) に置く。コミットしない
 #
 # 環境変数:
 #   GT_ORACLE_MC_VERSION  撮る版 (既定 26.3)。起動コードは版ごとに確かめてから使う (R18 §4.5)
-#   GT_ORACLE_IMAGE       Java 25 のイメージ (既定 eclipse-temurin:25-jdk)
+#   GT_ORACLE_IMAGE       Java 25 のイメージ (既定は下の DEFAULT_IMAGE)。替えた run は conformance に置けない
 #   GT_ORACLE_SERVER_JAR  手元にあるサーバ jar。sha1 が合えば落とさずに写す
 set -euo pipefail
 
@@ -36,7 +38,9 @@ fi
 GT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$GT_DIR/../.." && pwd)"
 VERSION="${GT_ORACLE_MC_VERSION:-26.3}"
-IMAGE="${GT_ORACLE_IMAGE:-eclipse-temurin:25-jdk}"
+# 動くタグだと、採取系の commit が同じでも Java が変わりうるので、digest で固定する。上げる時はここを変える
+DEFAULT_IMAGE="eclipse-temurin:25-jdk@sha256:ce2ef9d2d67a68de5e196d4de9d743327c44a10b57fe02ec39f572c652cacfd3"
+IMAGE="${GT_ORACLE_IMAGE:-$DEFAULT_IMAGE}"
 
 TWICE=0
 NAMES=()
@@ -56,6 +60,17 @@ cd "$REPO_ROOT"
 TSX=(npx --no-install tsx)
 now_ms() { date +%s%3N; }
 T_START="$(now_ms)"
+
+# --- 0. 採取系の commit・日時・イメージ -------------------------------------
+# 最初に 1 回だけ決め、run のフォルダごとに書く。to-fixture.ts と place-fixture.ts は読むだけ
+STAMP="$(date +%Y%m%d-%H%M%S)"
+PROVENANCE="$GT_DIR/work/runs/$STAMP-provenance.json"
+if compgen -G "$GT_DIR/work/runs/$STAMP-*" >/dev/null; then
+  echo "同じ秒に始めた run がある: work/runs/$STAMP-*" >&2
+  exit 1
+fi
+mkdir -p "$GT_DIR/work/runs"
+"${TSX[@]}" "$GT_DIR/provenance.ts" decide --version "$VERSION" --image "$IMAGE" --default-image "$DEFAULT_IMAGE" --out "$PROVENANCE"
 
 # --- 1. jar --------------------------------------------------------------
 "${TSX[@]}" "$GT_DIR/fetch-jar.ts" --version "$VERSION"
@@ -85,7 +100,6 @@ docker run "${DOCKER_ARGS[@]}" -w /gt "$IMAGE" \
   sh -c "javac --release 25 -encoding UTF-8 -cp '$CP' -d 'work/classes/$VERSION' java/gtoracle/*.java"
 echo "    $(( $(now_ms) - T_BUILD )) ms"
 
-STAMP="$(date +%Y%m%d-%H%M%S)"
 FAILED=0
 
 # --- 4〜6. 撮る → 写す → 比べる ----------------------------------------------
@@ -95,6 +109,7 @@ run_once() {
   local dir="$GT_DIR/$rel"
   echo "==> 撮る ($label): ${NAMES[*]}"
   mkdir -p "$dir/server"
+  "${TSX[@]}" "$GT_DIR/provenance.ts" stamp --from "$PROVENANCE" --run "$dir"
   "${TSX[@]}" "$GT_DIR/gen-datapack.ts" --run "$dir" --version "$VERSION" "${NAMES[@]}"
   local t0 code
   t0="$(now_ms)"

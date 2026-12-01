@@ -247,7 +247,7 @@ shouldBeRemoved (neighborChanged から) [26.3 読解: BaseRailBlock]:
 
 最外 (プレイヤーの設置・/setblock・着地) では、1 の中の書き込みも 2 の NC1 も、その場で連鎖ごと走り切る。
 その結果 P の状態が「置こうとした状態」から変わると、外側の Level#setBlock は読み直しで違いを見つけ、自分の NC と SU を出さない (→ 04 §5.5)。
-/setblock の後始末 (updateNeighboursOnBlockSet) はこれと別に走るので、NC6(P) (送り元は新しいブロック) はそちらから出る。検知レールはアナログ出力を持つので、CU(P) も続く [26.3 読解: ServerLevel#updateNeighboursOnBlockSet]。
+/setblock の後始末 (updateNeighboursOnBlockSet) はこれと別に走るので、NC6(P) (送り元は後始末の初めに読んだブロック → 04 §4.11) はそちらから出る。読んだ状態がまだ検知レールなら、CU(P) も続く [26.3 読解: ServerLevel#updateNeighboursOnBlockSet]。
 
 ### 4.3 RailState の部品
 
@@ -534,11 +534,14 @@ updateState の NC6(P↓)・NC6(P↑) は、setBlock が空振りしても出る
 | 検知レールの updatePowerToConnected の NC1 | 受け手の座標のブロック自身 |
 | 着地の最後の単発の NC (§4.12) | 着地したブロック自身 |
 | ほかのブロックの撤去フック (点いたレバー・ボタンなど) | 撤去されたブロック自身 |
+| レバーの操作・ボタンを押す時と戻る時の明示の NC (自分 6 → 支え 6) | レバー・ボタン自身 (09 §4.1・§4.2 の「NC の送り元」) |
+| 足場を失ったダイオードが NC で壊れる時の 6 × 6 件 | 壊れたダイオード自身 (07 §4.6) |
 
 分岐の門番が見るのはこの送り元である [26.3 読解: Level#setBlock・BlockItem#placeBlock・ServerPlayerGameMode#destroyBlock・LeverBlock#affectNeighborsAfterRemoval]。
 
 - プレイヤーが信号源を手で置いても (フラグ 11)、フラグ 1 の NC の送り元は空気なので分岐は動かない。レバー・レッドストーンブロックは設置フックで NC を配らない。トーチの設置フックの NC6 は「自分の 6 近傍のそれぞれ」を中心に配るので、届くのは 2 マス先と自分だけで、隣の分岐には届かない [26.3 読解: RedstoneTorchBlock#onPlace]。設置フックで前方へ自分を送り元にした NC を出すリピーター・コンパレーターは、前にある分岐を動かす [26.3 読解: DiodeBlock#onPlace]。直感に反するので撮って確かめる価値がある [要実機: ハーネスにプレイヤーの設置の操作が要る。→ 04 §8 の「プレイヤーの設置と破壊を撮る手段」]。
 - 手で壊すと (removeBlock、フラグ 3) 送り元は壊したブロックになる。信号源を壊せば分岐は決め直される。
+- ボタンは、押す時も戻る時も、自分を送り元にして「自分 6 → 支え 6」へ配る。ボタンは信号源なので、ボタンか支えに隣り合う分岐 (潜在接続がちょうど 3) は、押した時と戻った時のそれぞれで決め直される (ボタンに隣り合う分岐には、1 回の操作で、書き込みの NC と明示の NC の 2 件が届く)。レバーの rail-junction-toggle と同じ形である。
 - /setblock で信号源を石に置き換えると、後始末の NC6 の送り元は石になる。ただし点いたレバー・ボタンのように撤去フックで自分を送り元にして配るものは、後始末の撤去フックから信号源として届くので分岐が動く。
 
 ### 5.6 検知レールが点いたまま固まる
@@ -593,7 +596,7 @@ updateState の NC6(P↓)・NC6(P↑) は、setBlock が空振りしても出る
 | 撤去フック | onRemove。サーバーで状態が変わるたびに必ず呼ぶ。レールは「同じブロックか」を見ない | affectNeighborsAfterRemoval。「ブロックが変わった、または新しいブロックがレール」かつフラグ 1 か 64 | 同左 | 同左 |
 | 同じ種類のレールを /setblock で上書き | 撤去フックが走る。NC6(P↓) の上の方向で P 自身にも NC が届く | 撤去フックも自分への NC も無い | 同左 | 同左 |
 | レールを /setblock で別のブロックに | 撤去フックは設置フックと SU の前 | SU の後 (後始末の中) | 同左 | 同左 |
-| /setblock の後始末の CU | 無し (後始末は NC6 だけ) | 新しいブロックがアナログ出力を持てば CU (検知レールが当たる) | 同左 | 同左 |
+| /setblock の後始末の CU | 無し (後始末は NC6 だけ) | 後始末の初めに読んだ状態がアナログ出力を持てば CU (検知レールが当たる) | 同左 | 同左 |
 | 直線レールの 180° 回転 (構造物の回転) | north_south と east_west が入れ替わる | 保つ | 同左 | 同左 |
 | checkPressed の「まだ自分か」 | 無し | 無し | 有り | 有り |
 | 自分の書き込み | setBlock (フラグ 3) | 同左 | setBlockAndUpdate (= フラグ 3) | 同左 |
@@ -794,6 +797,7 @@ BaseRailBlock の水の判定の書き方と、RailState の一覧の作り方�
 - 26.3 BaseRailBlock#isRail・getShape・canSurvive・onPlace・updateState (設置用と近隣更新用)・neighborChanged・shouldBeRemoved・updateDir・affectNeighborsAfterRemoval・getStateForPlacement・rotate・mirror・updateShape・getFluidState
 - 26.3 RailBlock#updateState・getShapeProperty
 - 26.3 PoweredRailBlock#findPoweredRailSignal・isSameRailWithPower・updateState
+- 26.3 ButtonBlock#updateNeighbours・LeverBlock#updateNeighbours・DiodeBlock#neighborChanged — 送り元の表のボタン・レバー・ダイオードの行 (§5.5。→ 09 §4.2・07 §4.6)
 - 26.3 DetectorRailBlock#isSignalSource・ownSignal・getDirectSignal・entityInside・tick・checkPressed・updatePowerToConnected・onPlace・hasAnalogOutputSignal・getAnalogOutputSignal・getSearchBB
 - 26.3 RailState#updateConnections・removeSoftConnections・hasRail・getRail・connectsTo・hasConnection・countPotentialConnections・canConnectTo・connectTo・hasNeighborRail・place
 - 26.3 RailShape#isSlope、BlockStateProperties の RAIL_SHAPE・RAIL_SHAPE_STRAIGHT

@@ -1,0 +1,40 @@
+{
+  "name": "priority-on-vs-lamp",
+  "description": "リピーターの ON (-1) が、ランプの消灯 (0) より先に走る。リピーターとレバーの間にチャンクの境目 (z = -16) がある",
+  "mcVersion": "26.3",
+  "ticks": 34,
+  "region": {"from": [-3, 0, -18], "to": [0, 1, -14]},
+  "blocks": [
+    {"pos": [-3, 0, -18], "block": "stone"},
+    {"pos": [-3, 0, -17], "block": "stone"},
+    {"pos": [-3, 0, -16], "block": "stone"},
+    {"pos": [-3, 0, -15], "block": "stone"},
+    {"pos": [-3, 0, -14], "block": "stone"},
+    {"pos": [-2, 0, -18], "block": "stone"},
+    {"pos": [-2, 0, -17], "block": "stone"},
+    {"pos": [-2, 0, -16], "block": "stone"},
+    {"pos": [-2, 0, -15], "block": "stone"},
+    {"pos": [-2, 0, -14], "block": "stone"},
+    {"pos": [-1, 0, -18], "block": "stone"},
+    {"pos": [-1, 0, -17], "block": "stone"},
+    {"pos": [-1, 0, -16], "block": "stone"},
+    {"pos": [-1, 0, -15], "block": "stone"},
+    {"pos": [-1, 0, -14], "block": "stone"},
+    {"pos": [0, 0, -18], "block": "stone"},
+    {"pos": [0, 0, -17], "block": "stone"},
+    {"pos": [0, 0, -16], "block": "stone"},
+    {"pos": [0, 0, -15], "block": "stone"},
+    {"pos": [0, 0, -14], "block": "stone"},
+    {"pos": [-2, 1, -15], "block": "redstone_lamp[lit=false]"},
+    {"pos": [-1, 1, -17], "block": "lever[face=floor,facing=north,powered=false]"},
+    {"pos": [-1, 1, -16], "block": "repeater[delay=1,facing=north,locked=false,powered=false]"},
+    {"pos": [-1, 1, -15], "block": "lever[face=floor,facing=north,powered=false]"}
+  ],
+  "inputs": [
+    {"tick": 2, "pos": [-1, 1, -15], "action": "use"},
+    {"tick": 3, "pos": [-1, 1, -15], "action": "use"},
+    {"tick": 5, "pos": [-1, 1, -17], "action": "use"},
+    {"tick": 8, "pos": [-1, 1, -15], "action": "use"},
+    {"tick": 9, "pos": [-1, 1, -15], "action": "use"}
+  ]
+}

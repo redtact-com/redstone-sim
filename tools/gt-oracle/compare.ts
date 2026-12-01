@@ -11,32 +11,70 @@
 //     … 同じ定義を 2 回撮った結果 (results/<名前>.json) が、tick ごとのブロックと入力の効き方まで一致するかを見る。
 //       一致しなければ終了コード 1
 //
-// 比べ方は sim の回帰 (fixtures.test.ts) と同じで、expect を tick ごとの盤面に広げて
-// (expandExpect)、盤面どうしを比べる (diffStateSeries)。材質の違いは畳んで比べる。
+// 比べ方: blocks に expect を積んで tick ごとの盤面に広げ (rawBoards)、盤面どうしを**畳まずに**比べる。
+// sim の回帰 (fixtures.test.ts) は材質を畳んで比べるが、読む側 (redstone-engine) は畳まずに比べるので、
+// 畳まれる替わり方 (石 → 白い羊毛など) も差に数える。
 // ============================================================
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { diffStateSeries, expandExpect, type Fixture } from '../../packages/sim/test/fixture-runner.js'
+import { normalizeState } from '../mc-harness/runner/generate.js'
+import type { Fixture } from '../../packages/sim/test/fixture-runner.js'
 import { gtDir } from './fetch-jar.js'
 import { readRun, type OracleResult } from './to-fixture.js'
 
 export const baselineDir = join(gtDir, '..', '..', 'packages', 'sim', 'test', 'fixtures')
 
+/** 盤面。'x,y,z' → 書く形の blockstate (名前空間なし・キー昇順。空気は持たない。材質は畳まない) */
+export type RawBoard = Map<string, string>
+
+/** 結果の 1 tick の blocks を盤面にする */
+export function rawBoard(blocks: Readonly<Record<string, string>>): RawBoard {
+  return new Map(Object.entries(blocks).map(([k, v]) => [k, normalizeState(v)]))
+}
+
+/** fixture を盤面の列に広げる。先頭が tick -1 (blocks)、次が tick 0 で、tick t は [t + 1] */
+export function rawBoards(fx: Pick<Fixture, 'blocks' | 'expect' | 'ticks'>): RawBoard[] {
+  let cur: RawBoard = new Map(fx.blocks.map(b => [b.pos.join(','), normalizeState(b.block)]))
+  const out = [cur]
+  const byTick = new Map(fx.expect.map(e => [e.tick, e.changes]))
+  for (let t = 0; t <= fx.ticks; t++) {
+    cur = new Map(cur)
+    for (const c of byTick.get(t) ?? []) {
+      if (c.block === 'air') cur.delete(c.pos.join(','))
+      else cur.set(c.pos.join(','), normalizeState(c.block))
+    }
+    out.push(cur)
+  }
+  return out
+}
+
 export interface DiffRow {
   tick: number
   pos: string
-  /** 1.21.1 の expect の盤面 (canonicalize 済み) */
   expected: string
-  /** 26.3 の盤面 (canonicalize 済み) */
   actual: string
 }
 
-/** 1.21.1 の fixture と 26.3 の fixture を tick ごとの盤面で比べる。長さが違えば長い方まで見る */
+/** 盤面の列どうしの差。長さが違えば長い方まで見る */
+export function diffRawBoards(expected: readonly RawBoard[], actual: readonly RawBoard[], firstTick = -1): DiffRow[] {
+  const rows: DiffRow[] = []
+  for (let i = 0; i < Math.max(expected.length, actual.length); i++) {
+    const e: RawBoard = expected[i] ?? new Map()
+    const a: RawBoard = actual[i] ?? new Map()
+    for (const k of [...new Set([...e.keys(), ...a.keys()])].sort()) {
+      const ev = e.get(k) ?? 'air'
+      const av = a.get(k) ?? 'air'
+      if (ev !== av) rows.push({ tick: i + firstTick, pos: k, expected: ev, actual: av })
+    }
+  }
+  return rows
+}
+
+/** 1.21.1 の fixture と 26.3 の fixture を、tick ごとの盤面で畳まずに比べる */
 export function diffAgainstBaseline(baseline: Fixture, oracle: Fixture): DiffRow[] {
-  return diffStateSeries(expandExpect(baseline), expandExpect(oracle))
-    .flatMap(d => d.diffs.map(x => ({ tick: d.tick, pos: x.pos, expected: x.expected, actual: x.actual })))
+  return diffRawBoards(rawBoards(baseline), rawBoards(oracle))
 }
 
 /** 比べる前に確かめること。回路や tick 数が違えば、差は版差ではない */

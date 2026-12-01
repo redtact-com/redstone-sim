@@ -27,7 +27,25 @@ const GRANDFATHERED = new Set([
   '.github/pr-assets/292-piston-land-front-resolve/piston-land-front-land.gif',
 ])
 
+/**
+ * 26.3 の fixture (conformance。#449) の 1 本の上限。redstone-engine が写す先と同じ 512 KB。
+ * 今ある定義で一番大きい物 (door-5x5-kurigohan-open) は、26.3 で撮ると 415 KB
+ */
+const CONFORMANCE_LIMIT_BYTES = 512 * 1024
+
 describe('リポジトリ容量の衛生 (#326)', () => {
+  it(`conformance は 1 本 ${CONFORMANCE_LIMIT_BYTES / 1024}KB 以内 (#449)`, () => {
+    const tracked = execFileSync('git', ['ls-files', 'conformance'], {
+      cwd: repoRoot, encoding: 'utf-8',
+    }).split('\n').filter(Boolean)
+    expect(tracked.length).toBeGreaterThan(0)
+    const over = tracked
+      .map(f => ({ f, size: statSync(join(repoRoot, f)).size }))
+      .filter(x => x.size > CONFORMANCE_LIMIT_BYTES)
+      .map(x => `${x.f} (${(x.size / 1024).toFixed(0)}KB)`)
+    expect(over, '領域か tick を絞った定義にする').toEqual([])
+  })
+
   it(`PR 素材は 1 枚 ${LIMIT_BYTES / 1024 / 1024}MB 以内`, () => {
     const tracked = execFileSync('git', ['ls-files', '.github/pr-assets'], {
       cwd: repoRoot, encoding: 'utf-8',
