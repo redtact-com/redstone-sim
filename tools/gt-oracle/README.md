@@ -85,7 +85,7 @@ work/runs/<日時>-a/
   plan.json              撮った定義と時間の上限
   packs/gt_oracle/       データパック
   server.log             サーバのログ全部
-  results/<名前>.json    1 本の結果 (tick ごとのブロック・入力の効き方・gameTime・所要時間・失敗)
+  results/<名前>.json    1 本の結果 (tick ごとのブロックと予約の列 (queue・levelTicks・packedTicks)・カウンターの両端 (counterStart・counterEnd)・入力の効き方・gameTime・所要時間・失敗)
   results/_run.json      1 回の結果 (版・起動と撮るのにかかった時間・効いている機能フラグ・ゲームルール)
   fixtures/<名前>.json   今の fixture の形式 (mcVersion・generated.oracle・startGameTime・queue・orderTotal つき)
   compare.md             1.21.1 の expect との差
@@ -139,12 +139,13 @@ npx vitest run tools/gt-oracle tools/repo-size.test.ts tools/ip-hygiene.test.ts
   - 前の 1 本の最後の tick から、次の 1 本を置くまでが 61 gt より短い
   - 予約の列を書くのに、1 本だけで撮った結果が無いか、まとめて撮った物と同じでない (採取系・定義・盤面・入力の効き方・予約の列・番号の合計)
   - 予約の列を足すだけのはずの物で、ほかの「比べる」欄が置いてある物と違う
+  - 一覧 (QUEUE_NAMES) にあるのに、撮っていない名前がある (綴りの間違いほか)
   - 入力の数か並びが定義と違う・gameTime が 1 ずつ続かない・use が Success でない (正しい物は USE_RESULTS に名指しする)
   - 結果の字と、blocks に expect を積んだ盤面が、畳まずに全マス同じでない (expect は材質を畳んで差を取るので、石 → 白い羊毛のような替わりは expect に載らない)
   - 採取系の中身が origin/develop と違う・撮った時と今で違う・作業ツリーに未コミットの変更がある (conformance/26.3 を除く。.gitignore に当たる定義と java も数える)・浅い clone・@redstone/sim が別の checkout を指す・イメージを替えた
   - 見張り (`committed.ts`) の規則で落ちる (定義の blocks に同じ座標が 2 つある、など)
   - 置いてある物を 1 本でも撮っていない・置いてある物と違う (確かめたうえで上書きする時だけ `--replace`)・コミットした物が手元に無い
-- **撮り直しの確かめ**は `--check`。何も書かず、同じなら終了コード 0、違えば差を出して 1。顔ぶれは、手元の置き場とコミットした物の和で見る。
+- **撮り直しの確かめ**は `--check` (`--solo` は付けない)。何も書かず、同じなら終了コード 0、違えば差を出して 1。顔ぶれは、手元の置き場とコミットした物の和で見る。
 - 撮り直しても同じなら、ファイルを書き換えない。比べないのは、毎回変わる `generated.at`・`startGameTime` と、採取系を変えた時だけ変わる `generated.oracle.commit` である。
 - **description だけを直した時**は、撮らずに `npx tsx tools/gt-oracle/place-fixture.ts --sync-text` で定義に合わせる (EULA も Docker も要らない)。定義の description を 1 字でも変えると見張りが落ちるので、この動きを同じ PR に入れる。置いてある物が無ければ、終了コード 1 で止まる。
 - EULA の印を付けて撮るのは、同意した人の手元だけである。CI は、コミットした物を見張るだけで、jar も取らない。
