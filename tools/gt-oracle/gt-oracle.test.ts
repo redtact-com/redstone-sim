@@ -1,7 +1,7 @@
 import { afterAll, describe, it, expect } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -227,6 +227,32 @@ describe('画面からの入口', { timeout: 60_000 }, () => {
     expect([r.status, r.stdout]).toEqual([1, ''])
     expect(r.stderr).toContain('a: 撮った時に Java のイメージを替えている: x\n')
     expect(r.stderr).toContain('何も書いていない')
+  })
+  it('to-fixture.ts は、予約の列を書いた fixture を出す。列が使えない結果は書かずに、終了コード 1', () => {
+    const plan = buildPlan('26.3', [lamp])
+    const good = fakeResult()
+    const bad = { ...fakeResult(), counterStart: 339 }
+    for (const [i, result] of [good, bad].entries()) {
+      mkdirSync(join(runs[i], 'results'), { recursive: true })
+      writeFileSync(join(runs[i], 'plan.json'), JSON.stringify(plan))
+      writeFileSync(join(runs[i], 'results', 'lamp-off-delay.json'), JSON.stringify(result))
+    }
+    const [a, b] = runs.map(run => main('to-fixture.ts', '--run', run))
+    expect(a.status, a.stderr).toBe(0)
+    const fx = readJson<Fixture>(join(runs[0], 'fixtures', 'lamp-off-delay.json'))
+    expect([fx.queue?.length, fx.orderTotal]).toEqual([4, 14])
+    expect([b.status, b.stderr]).toEqual([1, expect.stringContaining('lamp-off-delay: 背後で予約順の番号を使う物がある')])
+    expect(existsSync(join(runs[1], 'fixtures', 'lamp-off-delay.json'))).toBe(false)
+    // 失敗した結果は、列の話より先に、失敗として出す
+    writeFileSync(join(runs[1], 'results', 'lamp-off-delay.json'), JSON.stringify({ ...bad, error: 'boom' }))
+    expect(main('to-fixture.ts', '--run', runs[1]).stderr).toMatch(/^lamp-off-delay: オラクルが失敗している: boom\n$/)
+  })
+  it('compare.ts --same は、予約の列の違いを最初の tick と鍵で出して、終了コード 1', () => {
+    const late = fakeResult()
+    for (const t of late.ticks) for (const e of t.queue!) e.priority = -1
+    writeFileSync(join(runs[1], 'results', 'lamp-off-delay.json'), JSON.stringify(late))
+    const r = main('compare.ts', '--same', runs[0], runs[1])
+    expect([r.status, r.stdout]).toEqual([1, expect.stringContaining('| lamp-off-delay | 10 | 予約 4,1,0 の block redstone_lamp | 残り 4・優先度 0・番号 0 | 残り 4・優先度 -1・番号 0 |')])
   })
 })
 
