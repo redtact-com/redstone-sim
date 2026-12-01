@@ -300,6 +300,8 @@ describe('手元だけの定義と、sim に当てない定義', () => {
     expect(outOfSim(only(use, rb))).toBe(true)
     expect(outOfSim(only(use, { ...rb, tick: 7 }))).toBe(true)
     expect(outOfSim(only(use, brk))).toBe(true)
+    // 後ろの方の手でも数える
+    for (const i of [rb, brk]) expect(outOfSim(only(...Array<DefinitionInput>(9).fill(use), refused, air, i))).toBe(true)
     expect(outOfSim(only(use, air))).toBe(false)
     expect(outOfSim(only(use, refused))).toBe(false)
     expect(outOfSim(only(use, { ...brk, hand: { before: 'cave_air' } }))).toBe(false)
