@@ -10,6 +10,7 @@
 // の 1 行が fixture 1 本。「1.21.1 との差」と「TS の sim」は、ここで毎回数え直して照らす。
 // ============================================================
 
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { VERBATIM } from '../ip-hygiene-patterns.js'
@@ -41,10 +42,10 @@ export const RULES = {
   tableFormat: '仕分けの表の形 (6 列・重なりなし・群が書いてある)',
   tableNames: '仕分けの表の 1 列目と、置いてあるファイルの顔ぶれが同じ',
   baseline: '1.21.1 の生成済みがあれば同じ回路 (ticks・region・blocks・inputs) で、「相手なし」は生成済みが無い時だけ',
-  diff: '「1.21.1 との差」が、数え直した数と同じ (差があれば最初の tick と座標も)',
+  diff: '「1.21.1 との差」が、数え直した数と同じ (差があれば最初の tick と座標と、差の列の印も)',
   judge: '判定が差と合う。採取系 (26.3 の側) の物は、直して撮り直すまで置かない',
   reason: '理由の欄 (版差は docs/vanilla の節、採取系と不明は issue、相手なしは定義の出どころ)',
-  sim: 'TS の sim に当てるのは「相手なし」の行だけで、結果が欄と同じ (違えば、違うマスの数と最初の tick と座標も数え直す)',
+  sim: 'TS の sim に当てるのは「相手なし」の行だけで、結果が欄と同じ (違えば、違うマスの数・最初の tick と座標・違いの列の印も数え直す)',
   tracked: '追跡しているのは決めた場所のファイルだけ (jar・class・ゲームのデータが無い)',
 } as const
 
@@ -105,17 +106,22 @@ export function parseTable(readme: string): { rows: TableRow[]; problems: Proble
   return { rows, problems }
 }
 
-const countCell = (rows: readonly { tick: number; pos: string }[]): string =>
-  `${rows.length} (最初は tick ${rows[0].tick} の ${rows[0].pos})`
+/** 違いの列の印。数と最初の所が同じまま中身だけが替わっても、表と合わなくなるように */
+const markOf = (rows: readonly DiffRow[]): string =>
+  createHash('sha256').update(JSON.stringify(rows.map(r => [r.tick, r.pos, r.expected, r.actual]))).digest('hex').slice(0, 8)
 
-/** 「1.21.1 との差」の欄に書く字。差があれば最初の tick と座標も書く */
+/** sim の例外 (座標が「-」) には印を付けない。付けると、表が例外の文の字に縛られる */
+const countCell = (rows: readonly DiffRow[]): string =>
+  `${rows.length} (最初は tick ${rows[0].tick} の ${rows[0].pos}${rows[0].pos === '-' ? '' : `・印 ${markOf(rows)}`})`
+
+/** 「1.21.1 との差」の欄に書く字。差があれば、最初の tick と座標と、差の列の印も書く */
 export function diffCell(rows: readonly DiffRow[]): string {
   return rows.length === 0 ? '0' : countCell(rows)
 }
 
 /**
  * 「TS の sim」の欄に書く字 (違う時は、この後に「: 理由」が続く)。1.21.1 の生成済みが無い物は、expect の値を見張る物が
- * TS の sim しか無い。「違う」とだけ書かせると、expect を空にしても通るので、違うマスの数と最初の tick と座標も書く
+ * TS の sim しか無い。「違う」とだけ書かせると、expect を空にしても通るので、違うマスの数・最初の tick と座標・違いの列の印も書く
  */
 export function simCell(rows: readonly DiffRow[]): string {
   return rows.length === 0 ? '一致' : `違う ${countCell(rows)}`
@@ -187,7 +193,7 @@ export const isVisible = (file: string): boolean => !file.startsWith('.')
 /** 置き場にある版 (conformance の下のフォルダ) */
 export function committedVersions(root: string): string[] {
   const dir = join(root, 'conformance')
-  return existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).sort() : []
+  return existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory() && isVisible(e.name)).map(e => e.name).sort() : []
 }
 
 // ─── fixture 1 本 ──────────────────────────────────────────────────
@@ -439,7 +445,7 @@ export function checkRow(row: TableRow, fx: Fixture, baseline: Fixture | null): 
     const diffs = simDiffs(fx)
     const want = simCell(diffs)
     const [, got, why] = /^(違う \d+ \(最初は [^()]*\)): (.+)$/.exec(row.sim) ?? ['', row.sim, '']
-    if (got !== '一致' && why === '') bad('sim', `「一致」か「違う 数 (最初は tick T の 座標): 理由」と書く: ${row.sim}`)
+    if (got !== '一致' && why === '') bad('sim', `「一致」か「違う 数 (最初は tick T の 座標・印 8 桁): 理由」と書く: ${row.sim}`)
     else if (got !== want) bad('sim', `表は ${got}、数え直すと ${want}${diffs.length > 0 ? ` (実機 ${diffs[0].expected}・sim ${diffs[0].actual})` : ''}`)
     if (why !== '' && !ISSUE.test(why) && !MEMO.test(why)) bad('sim', `違う理由には issue か docs/vanilla の節を書く: ${row.sim}`)
     return problems

@@ -130,7 +130,7 @@ export function decideProvenance(root: string, o: DecideOptions): Provenance {
 
   if ((tryGit(root, ['rev-parse', '--is-shallow-repository']) ?? 'true').trim() !== 'false') {
     problems.push('浅い clone なので、採取系の commit を辿れない')
-  } else if (tryGit(root, ['rev-parse', '--verify', '--quiet', `${DEVELOP}^{commit}`]) === null) {
+  } else if (tryGit(root, ['show-ref', '--verify', '--quiet', DEVELOP]) === null) {
     problems.push('origin/develop が無い (git fetch origin)')
   } else {
     if (tryGit(root, ['diff', '--quiet', '--no-ext-diff', DEVELOP, '--', ...CAPTURE_PATHS]) === null) {

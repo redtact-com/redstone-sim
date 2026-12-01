@@ -2,3 +2,5 @@
 # core.autocrlf で CRLF に替わると合わなくなるので、LF に固定する
 conformance/*/*.json text eol=lf
 conformance/*/README.md text eol=lf
+# run.sh は、CRLF に替わると Linux と WSL で起動しない (gt-oracle.test.ts も行末の字を見る)
+tools/gt-oracle/run.sh text eol=lf

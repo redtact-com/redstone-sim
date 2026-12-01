@@ -426,7 +426,7 @@ Nucleation は保護されたメソッドをリフレクションで呼んで 1 
 
 | 欄 | 1.21.1 (今) | 26.3 (c) | 備考 |
 |---|---|---|---|
-| name・description・ticks・region・blocks・inputs | 定義から写す | 同じ定義から写す | 定義 (tools/mc-harness/fixtures) は両方で共有する |
+| name・description・ticks・region・blocks・inputs | 定義から写す | 同じ定義から写す | 定義 (tools/mc-harness/fixtures) は両方で共有する (26.3 だけの物は tools/gt-oracle/definitions に置く。#449) |
 | mcVersion | "1.21.1" | "26.3" | — |
 | expect | 変化のあった tick の差分。書く形 (名前空間なし・プロパティキー昇順・材質を畳まない) | 同じ形 | expect を作る時と TS に当てる時は、mcstate.ts の canonicalize で比べる。1.21.1 との差と、置く時の照らしは畳まない (#449) |
 | generated | at・mc・carpet | at・mc・carpet ("none")・oracle (採取系の名前・採取系の commit・データの版) | Fixture 型に oracle を任意の欄で足す |

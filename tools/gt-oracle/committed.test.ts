@@ -26,7 +26,7 @@ describe('conformance に置いた 26.3 の fixture', () => {
     })
   }
   it('定義の description に Java の字面が無い', () => {
-    const hits = readdirSync(definitionsDir).flatMap(f => {
+    const hits = readdirSync(definitionsDir).filter(f => f.endsWith('.json')).flatMap(f => {
       const def = JSON.parse(readFileSync(join(definitionsDir, f), 'utf-8')) as Definition
       return VERBATIM.filter(p => p.re.test(def.description ?? '')).map(p => `${f}: ${p.name}`)
     })
@@ -95,7 +95,7 @@ const text = (t: string) => context({ files: { 'lamp-off-delay': t, 'priority-on
 /** 1.21.1 と 1 か所違う物 (tick 14 にランプが消えず、最後まで点いている) */
 const late = (f?: (fx: OracleFixture) => void) => (rows: readonly string[]) =>
   edit(fx => { fx.expect = fx.expect.filter((e: { tick: number }) => e.tick !== 14); f?.(fx) }, rows)
-const LATE_DIFF = '5 (最初は tick 14 の 4,1,0)'
+const LATE_DIFF = '5 (最初は tick 14 の 4,1,0・印 c44f19e0)'
 /** 相手なしの見本で、TS の sim と違う物 (最後の変化が無い)。f でさらに変える */
 const simDiffers = (rows: readonly string[], f?: (fx: OracleFixture) => void): CommittedContext => {
   const fx = structuredClone(prio)
@@ -103,7 +103,7 @@ const simDiffers = (rows: readonly string[], f?: (fx: OracleFixture) => void): C
   f?.(fx)
   return context({ files: { 'lamp-off-delay': fixtureText(lamp), 'priority-on-vs-lamp': fixtureText(fx) }, rows })
 }
-const SIM_DIFF = '違う 24 (最初は tick 11 の -2,1,-15)'
+const SIM_DIFF = '違う 24 (最初は tick 11 の -2,1,-15・印 6927e127)'
 const simRow = (cell: string) => row(1, ROWS[1].replace('一致', cell))
 
 /** 何を壊すか・壊した置き場・出るはずの文。文まで見るのは、同じ規則のほかの行が代わりに落ちて、効いていない行を隠さないように */
@@ -237,6 +237,10 @@ const BREAKS: Record<Rule, Break[]> = {
   diff: [
     ['差があるのに 0', () => late()(row(0, '| lamp-off-delay.json | A1 | 0 | 版差 | V04 §6.3 | — |')), /表は 0、数え直すと 5 /],
     ['最初の tick と座標が無い', () => late()(row(0, '| lamp-off-delay.json | A1 | 5 | 版差 | V04 §6.3 | — |')), /表は 5、数え直すと 5 \(最初は/],
+    ['数と最初の所が同じまま、違いの中身が替わる', () => late(fx => { fx.expect.push({ tick: 16, changes: [{ pos: [4, 1, 0], block: 'glass' }] }) })(
+      row(0, `| lamp-off-delay.json | A1 | ${LATE_DIFF} | 版差 | V04 §6.3 | — |`)),
+    /表は 5 \(最初は tick 14 の 4,1,0・印 c44f19e0\)、数え直すと 5 \(最初は tick 14 の 4,1,0・印 (?!c44f19e0)[0-9a-f]{8}\)$/],
+    ['印が違う', () => late()(row(0, `| lamp-off-delay.json | A1 | ${LATE_DIFF.replace('c44f19e0', '00000000')} | 版差 | V04 §6.3 | — |`)), /印 00000000\)、数え直すと .*・印 c44f19e0\)$/],
     ['差が 0 なのに数', () => context({ rows: row(0, ROWS[0].replace('| 0 |', '| 1 |')) }), /表は 1、数え直すと 0/],
     ['相手なしに数', () => context({ rows: row(1, ROWS[1].replace('| — | 相手なし', '| 0 | 相手なし')) }), /生成済みが無いのに、差が 0/],
   ],
@@ -260,15 +264,20 @@ const BREAKS: Record<Rule, Break[]> = {
     ['違う数が無い', () => simDiffers(simRow('違う: #1')), /「一致」か「違う 数/],
     ['違う理由の欄が無い', () => simDiffers(simRow(SIM_DIFF)), /「一致」か「違う 数/],
     ['もう合っているのに違う', () => context({ rows: simRow(`${SIM_DIFF}: #1`) }), /表は 違う 24 .*、数え直すと 一致$/],
-    ['違うのに一致', () => simDiffers(ROWS), /表は 一致、数え直すと 違う 24 \(最初は tick 11 の -2,1,-15\) \(実機 /],
+    ['違うのに一致', () => simDiffers(ROWS), /表は 一致、数え直すと 違う 24 \(最初は tick 11 の -2,1,-15・印 6927e127\) \(実機 /],
     ['違う数が違う', () => simDiffers(simRow(SIM_DIFF.replace('24', '23') + ': #1')), /表は 違う 23 .*、数え直すと 違う 24 /],
     ['最初の tick が違う', () => simDiffers(simRow(SIM_DIFF.replace('tick 11', 'tick 12') + ': #1')), /表は .*tick 12 .*、数え直すと .*tick 11 /],
-    ['最初の座標が違う', () => simDiffers(simRow(SIM_DIFF.replace('-2,1,-15', '0,0,0') + ': #1')), /表は .*0,0,0\)、数え直すと .*-2,1,-15\)/],
-    ['違う行で expect を空にする', () => simDiffers(simRow(`${SIM_DIFF}: #1`), fx => { fx.expect = [] }), /表は 違う 24 .*、数え直すと 違う \d{2,} \(最初は tick [0-9] の/],
+    ['最初の座標が違う', () => simDiffers(simRow(SIM_DIFF.replace('-2,1,-15', '0,0,0') + ': #1')), /表は .*0,0,0・印 6927e127\)、数え直すと .*-2,1,-15・印 6927e127\)/],
+    ['違う行で expect を空にする', () => simDiffers(simRow(`${SIM_DIFF}: #1`), fx => { fx.expect = [] }), /表は 違う 24 .*、数え直すと 違う 68 \(最初は tick 2 の -1,1,-15・印 /],
     // 最後の変化が 2 tick 遅れて起きる。最初の違いは同じ所で、数だけが減る
     ['違いの一部だけが消える', () => simDiffers(simRow(`${SIM_DIFF}: #1`), fx => {
       fx.expect.push({ ...prio.expect[prio.expect.length - 1], tick: prio.expect[prio.expect.length - 1].tick + 2 })
-    }), /表は 違う 24 .*、数え直すと 違う 2 \(最初は tick 11 の -2,1,-15\)/],
+    }), /表は 違う 24 .*、数え直すと 違う 2 \(最初は tick 11 の -2,1,-15・印 (?!6927e127)/],
+    ['数と最初の所が同じまま、違いの中身が替わる', () => simDiffers(simRow(`${SIM_DIFF}: #1`), fx => {
+      fx.expect.push({ tick: 20, changes: [{ pos: [-2, 1, -15], block: 'glass' }] })
+    }), /表は 違う 24 \(最初は tick 11 の -2,1,-15・印 6927e127\)、数え直すと 違う 24 \(最初は tick 11 の -2,1,-15・印 (?!6927e127)[0-9a-f]{8}\) /],
+    ['印が違う', () => simDiffers(simRow(`${SIM_DIFF.replace('6927e127', '00000000')}: #1`)), /印 00000000\)、数え直すと .*・印 6927e127\) /],
+    ['印が無い', () => simDiffers(simRow('違う 24 (最初は tick 11 の -2,1,-15): #1')), /表は 違う 24 \(最初は tick 11 の -2,1,-15\)、数え直すと /],
     ['違う理由が無い', () => simDiffers(simRow(`${SIM_DIFF}: 調べ中`)), /違う理由には/],
     ['番号が理由でなく座標の所にある', () => simDiffers(simRow('違う 24 (最初は tick 11 の #1): 調べ中')), /違う理由には/],
   ],
@@ -337,13 +346,13 @@ describe('表の行の下書き', () => {
     expect(draftRow('lamp-off-delay', lamp, baseline121)).toBe('| lamp-off-delay.json | (群) | 0 | 同じ | — | — |')
     expect(draftRow('priority-on-vs-lamp', prio, null)).toBe('| priority-on-vs-lamp.json | (群) | — | 相手なし | (定義の出どころ #番号) | 一致 |')
   })
-  it('TS の sim と違えば、違うマスの数と最初の tick と座標まで書く', () => {
+  it('TS の sim と違えば、違うマスの数・最初の tick と座標・違いの列の印まで書く', () => {
     const fx = structuredClone(prio)
     fx.expect = fx.expect.slice(0, -1)
     expect(draftRow('priority-on-vs-lamp', fx, null)).toBe(`| priority-on-vs-lamp.json | (群) | — | 相手なし | (定義の出どころ #番号) | ${SIM_DIFF}: (理由) |`)
   })
-  it('差は数と、最初の tick と座標で書く', () => {
+  it('差は数と、最初の tick と座標と、差の列の印で書く', () => {
     expect(diffCell([])).toBe('0')
-    expect(diffCell([{ tick: 3, pos: '1,1,0', expected: 'a', actual: 'b' }, { tick: 4, pos: '1,1,0', expected: 'a', actual: 'b' }])).toBe('2 (最初は tick 3 の 1,1,0)')
+    expect(diffCell([{ tick: 3, pos: '1,1,0', expected: 'a', actual: 'b' }, { tick: 4, pos: '1,1,0', expected: 'a', actual: 'b' }])).toBe('2 (最初は tick 3 の 1,1,0・印 b9a68034)')
   })
 })

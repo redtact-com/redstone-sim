@@ -2,9 +2,10 @@ import { afterAll, beforeEach, describe, it, expect, vi } from 'vitest'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { runFixtureOnSim, type Fixture } from '../../packages/sim/test/fixture-runner.js'
 import { rawBoards, type RawBoard } from './compare.js'
-import { checkCommitted, loadCommitted, TABLE_HEADER } from './committed.js'
+import { checkCommitted, committedVersions, loadCommitted, TABLE_HEADER, trackedFiles } from './committed.js'
 import { buildPlan, resolveDefinition, type PlanFixture } from './gen-datapack.js'
 import { resultProblems, run, USE_RESULTS, type PlaceResult } from './place-fixture.js'
 import { CAPTURE_PATHS, commitLabel, decideProvenance, git as gitBare, PROVENANCE_FILE, repoRoot, stampRun, type RunProvenance } from './provenance.js'
@@ -20,11 +21,14 @@ const IMAGE = 'image@sha256:0'
 const LAMP = 'lamp-off-delay'
 const PRIO = 'priority-on-vs-lamp'
 const tmp = mkdtempSync(join(tmpdir(), 'gt-place-'))
+// 手元の git の設定と共通の .gitignore を、試験の git にも道具の git にも読ませない
+Object.assign(process.env, { HOME: tmp, XDG_CONFIG_HOME: tmp })
 afterAll(() => rmSync(tmp, { recursive: true, force: true }))
 
-/** 手元の git の設定 (名前・署名・共通のフック) に左右されない git。名前の設定が無い CI でも、取り込みとコミットができる */
+/** 名前の設定が無い CI でも、取り込みとコミットができる git。署名と共通のフックは使わない */
 const git = (root: string, args: readonly string[]): string => gitBare(root, [
-  '-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args,
+  '-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null',
+  '-c', 'protocol.file.allow=always', ...args,
 ])
 const commit = (root: string, message: string): void => { git(root, ['commit', '-q', '--allow-empty', '-m', message]) }
 const commitAll = (root: string, message: string): void => {
@@ -60,7 +64,8 @@ write(template, 'packages/sim/package.json', JSON.stringify({ name: '@redstone/s
 write(template, 'packages/sim/src/index.ts', 'export {}\n')
 write(template, '.gitignore', 'node_modules\ntools/gt-oracle/work/\nzz-*\n*.local.*\n')
 mkdirSync(join(template, 'node_modules', '@redstone'), { recursive: true })
-git(template, ['init', '-q', '-b', 'develop'])
+git(template, ['init', '-q', '-b', 'develop', '--object-format=sha1', '--template='])
+for (const [k, v] of [['core.autocrlf', 'false'], ['core.safecrlf', 'false'], ['core.fsmonitor', 'false'], ['core.excludesFile', '/dev/null'], ['merge.verifySignatures', 'false']]) git(template, ['config', k, v])
 commitAll(template, '採取系')
 const CAPTURE_COMMIT = git(template, ['rev-parse', 'HEAD']).trim()
 write(template, 'docs.md', '採取系に関係の無い変更\n')
@@ -257,6 +262,7 @@ describe('撮った 2 回を確かめて、合わなければ止まる', () => {
     ['入力の action が違う', /入力の数か並び/, () => both<OracleResult>(RESULT, r => { r.inputs[0].action = 'setblock' })],
     ['入力の座標が違う', /入力の数か並び/, () => both<OracleResult>(RESULT, r => { r.inputs[0].pos = [1, 1, 0] })],
     ['入力が入った gameTime が違う', /入力の gameTime/, () => both<OracleResult>(RESULT, r => { r.inputs[0].gameTime = 1 })],
+    ['2 本目の、最後の入力が入った gameTime が違う', /priority-on-vs-lamp: tick 9 の入力の gameTime が 1/, () => both<OracleResult>(`results/${PRIO}.json`, r => { r.inputs[r.inputs.length - 1].gameTime = 1 })],
     ['use が Pass', /use の結果が Pass,Success/, () => both<OracleResult>(RESULT, r => { r.inputs[0].result = 'Pass' })],
     ['use の結果が片方だけ違う', /入力の効き方/, () => edit<OracleResult>('b', RESULT, r => { r.inputs[0].result = 'Pass' })],
     ['tick が足りない', /tick の並び/, () => both<OracleResult>(RESULT, r => { r.ticks.pop() })],
@@ -365,6 +371,12 @@ describe('採取系が develop の物でなければ止まる', () => {
     ['.gitignore に当たる 1.21.1 の定義', /!! tools\/mc-harness\/fixtures\/zz-x\.json/, () => { write(root, 'tools/mc-harness/fixtures/zz-x.json', '{}\n'); twice() }],
     ['.gitignore に当たる java', /!! tools\/gt-oracle\/java\/gtoracle\/A\.local\.java/, () => { write(root, 'tools/gt-oracle/java/gtoracle/A.local.java', '//\n'); twice() }],
     ['origin/develop が無い', /origin\/develop が無い/, () => { git(root, ['update-ref', '-d', 'refs/remotes/origin/develop']); twice() }],
+    // rev-parse --verify は、完全な名前でも、その ref が無ければ refs/heads/ の下の同じ名前の枝を読む
+    ['origin/develop が無く、refs/remotes/origin/develop という名前の枝がある', /origin\/develop が無い/, () => {
+      git(root, ['update-ref', '-d', 'refs/remotes/origin/develop'])
+      git(root, ['update-ref', 'refs/heads/refs/remotes/origin/develop', 'HEAD'])
+      twice()
+    }],
     ['develop に採取系が無い', /採取系の commit が無い/, () => {
       git(root, ['checkout', '-q', '--orphan', 'empty'])
       git(root, ['rm', '-rqf', '--cached', '.'])
@@ -432,20 +444,19 @@ describe('採取系が develop の物でなければ止まる', () => {
       expect(gitBare(root, ['rev-parse', '--git-dir']).trim()).toBe('.git')
       commitAll(root, '何か')
       expect(decide().problems).toEqual([])
-      git(tmp, ['clone', '-q', `file://${root}`, newRoot()])
+      git(tmp, ['clone', '-q', pathToFileURL(root).href, newRoot()])
     } finally {
       vi.unstubAllEnvs()
     }
     expect([existsSync(other), existsSync(join(tmp, 'other-index'))]).toEqual([false, false])
     // git を呼ぶのは provenance.ts の git() だけ
-    const dir = join(repoRoot, 'tools', 'gt-oracle')
-    const callers = readdirSync(dir).filter(f => f.endsWith('.ts') && /(exec|spawn)\w*\(\s*['"`]git\b/.test(readFileSync(join(dir, f), 'utf-8')))
-    expect(callers).toEqual(['provenance.ts'])
+    const callers = trackedFiles(repoRoot).filter(f => /^tools\/gt-oracle\/[^/]+\.ts$/.test(f) && /(exec|spawn)\w*\(\s*['"`]git\b/.test(readFileSync(join(repoRoot, f), 'utf-8')))
+    expect(callers).toEqual(['tools/gt-oracle/provenance.ts'])
   })
   it('浅い clone', () => {
     const origin = root
     root = newRoot()
-    git(tmp, ['clone', '-q', '--depth', '1', '-b', 'develop', `file://${origin}`, root])
+    git(tmp, ['clone', '-q', '--depth', '1', '-b', 'develop', pathToFileURL(origin).href, root])
     mkdirSync(join(root, 'node_modules', '@redstone'), { recursive: true })
     symlinkSync('../../packages/sim', join(root, 'node_modules', '@redstone', 'sim'))
     twice()
@@ -453,6 +464,7 @@ describe('採取系が develop の物でなければ止まる', () => {
   })
   it('git のリポでない所では、何も言えないので置けない', () => {
     rmSync(join(root, '.git'), { recursive: true })
+    writeFileSync(join(root, '.git'), '')
     expect(decide().problems.join()).toMatch(/浅い clone.*git status を読めない/)
     twice()
     expectStopped(place(), /git ls-files を読めない/)
@@ -511,7 +523,7 @@ describe('置いてある物との比べ', () => {
     expect(r.written).toEqual([LAMP])
     expect(placed(LAMP).startGameTime).toBe(700)
     expect(placedFiles()[`${PRIO}.json`]).toBe(before[`${PRIO}.json`])
-    expect(r.lines.join('\n')).toContain('| lamp-off-delay.json | (群) | 5 (最初は tick 14 の 4,1,0) | (判定) | (理由) | — |')
+    expect(r.lines.join('\n')).toContain('| lamp-off-delay.json | (群) | 5 (最初は tick 14 の 4,1,0・印 c44f19e0) | (判定) | (理由) | — |')
   })
   it('違う物が 1 本でもあれば、新しい物も書かない', () => {
     unlinkSync(placedPath(PRIO))
@@ -600,6 +612,11 @@ describe('置いてある物との比べ', () => {
       expect(check()).toEqual([])
       git(root, ['add', '-f', 'conformance/26.3/.DS_Store'])
       expect(check().map(p => [p.rule, p.at])).toEqual([['tracked', 'conformance/26.3/.DS_Store']])
+    })
+    it('版に数えるのは、隠しフォルダでないフォルダだけ', () => {
+      for (const d of ['.idea', '26.4']) mkdirSync(join(root, 'conformance', d))
+      write(root, 'conformance/memo.txt', 'x')
+      expect(committedVersions(root)).toEqual(['26.3', '26.4'])
     })
     it('手で書き換えた物・置いただけの物で落ちる', () => {
       const text = readFileSync(placedPath(LAMP), 'utf-8')

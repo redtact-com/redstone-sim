@@ -1,4 +1,5 @@
 import { afterAll, describe, it, expect } from 'vitest'
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,6 +11,7 @@ import {
 import { fixtureText, resultToFixture, type OracleResult } from './to-fixture.js'
 import { diffAgainstBaseline, diffRuns, formatBaselineReport, rawBoards } from './compare.js'
 import { extractedProblems, KNOWN_SERVER_SHA1, parseBundleList } from './fetch-jar.js'
+import { repoRoot, type Provenance, type RunProvenance } from './provenance.js'
 import type { Fixture } from '../../packages/sim/test/fixture-runner.js'
 
 // 実機 (26.3 の jar) を使わずに確かめられる部分だけを見る。
@@ -37,7 +39,7 @@ const ONLY_26_3 = [
 describe('定義 (tools/gt-oracle/definitions)', () => {
   it('26.3 だけの定義は名指しした物だけで、形が定義の欄だけ', () => {
     const harness = new Set(readdirSync(harnessDefinitionsDir))
-    const alone = readdirSync(definitionsDir).filter(f => !harness.has(f)).sort()
+    const alone = readdirSync(definitionsDir).filter(f => f.endsWith('.json') && !harness.has(f)).sort()
     expect(alone).toEqual(ONLY_26_3.map(n => `${n}.json`))
     for (const name of ONLY_26_3) {
       const def = JSON.parse(readFileSync(join(definitionsDir, `${name}.json`), 'utf-8')) as Definition
@@ -48,7 +50,7 @@ describe('定義 (tools/gt-oracle/definitions)', () => {
   })
 
   it('ほかは、1.21.1 の定義と player と mcVersion のほかは同じ (同じ回路で比べる)', () => {
-    for (const f of readdirSync(definitionsDir).filter(n => !ONLY_26_3.includes(n.replace(/\.json$/, '')))) {
+    for (const f of readdirSync(definitionsDir).filter(f => f.endsWith('.json')).filter(n => !ONLY_26_3.includes(n.replace(/\.json$/, '')))) {
       const ours = JSON.parse(readFileSync(join(definitionsDir, f), 'utf-8')) as Definition
       const theirs = JSON.parse(readFileSync(join(harnessDefinitionsDir, f), 'utf-8')) as Definition
       const { player: _p, mcVersion: _a, ...a } = theirs
@@ -160,6 +162,51 @@ describe('run.sh', () => {
     const at = (s: string) => { expect(sh.split(s), s).toHaveLength(2); return sh.indexOf(s) }
     expect(at('/provenance.ts" decide')).toBeLessThan(at('/fetch-jar.ts"'))
     expect(at('/provenance.ts" stamp')).toBeLessThan(at('/gen-datapack.ts"'))
+  })
+})
+
+// 画面からの入口 (main) を、子プロセスとして呼ぶ。引数の取り違えは、関数を呼ぶ試験では見えない
+describe('画面からの入口', { timeout: 60_000 }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gt-main-'))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  const main = (file: string, ...args: string[]) =>
+    spawnSync(process.execPath, ['--import', 'tsx', join('tools', 'gt-oracle', file), ...args], { cwd: repoRoot, encoding: 'utf-8' })
+  const readJson = <T>(path: string) => JSON.parse(readFileSync(path, 'utf-8')) as T
+  const out = join(dir, 'decided.json')
+  const runs = [join(dir, 'a'), join(dir, 'b')]
+
+  it('provenance.ts decide は、渡した版とイメージで決め、替えたイメージを problems に書く', () => {
+    const r = main('provenance.ts', 'decide', '--version', '26.3', '--image', 'x', '--default-image', 'y', '--out', out)
+    expect(r.status, r.stderr).toBe(0)
+    const p = readJson<Provenance>(out)
+    expect([p.mc, p.image]).toEqual(['26.3', 'x'])
+    expect(p.problems).toContain('Java のイメージを替えている: x')
+    expect(r.stdout).toContain('    この run は conformance に置けない: Java のイメージを替えている: x\n')
+  })
+  it('provenance.ts stamp は、決めた物をそのまま写し、起動ごとの番号を足す', () => {
+    for (const run of runs) {
+      mkdirSync(join(run, 'results'), { recursive: true })
+      expect(main('provenance.ts', 'stamp', '--from', out, '--run', run).status).toBe(0)
+    }
+    const [a, b] = runs.map(run => readJson<RunProvenance>(join(run, 'provenance.json')))
+    const { runId, ...rest } = a
+    expect(rest).toEqual(readJson<Provenance>(out))
+    expect(runId).not.toBe(b.runId)
+    const again = main('provenance.ts', 'stamp', '--from', out, '--run', runs[0])
+    expect([again.status, again.stderr]).toEqual([1, expect.stringContaining('既にある')])
+  })
+  it('provenance.ts は、引数が足りなければ終了コード 1', () => {
+    expect(main('provenance.ts', 'decide', '--version', '26.3')).toMatchObject({ status: 1, stderr: expect.stringContaining('--image が無い') })
+    expect(main('provenance.ts', 'other')).toMatchObject({ status: 1, stderr: expect.stringContaining('使い方') })
+  })
+  it('place-fixture.ts は、引数なしなら終了コード 2、置けない run なら 1', () => {
+    expect(main('place-fixture.ts')).toMatchObject({ status: 2, stdout: '', stderr: expect.stringContaining('使い方') })
+    // 計画が空なので、ほかの確かめが効かなくなっても、本物の置き場に書く物が無い
+    for (const run of runs) writeFileSync(join(run, 'plan.json'), JSON.stringify({ mc: '26.3', fixtures: [] }))
+    const r = main('place-fixture.ts', '--run', runs[0], '--same', runs[1])
+    expect([r.status, r.stdout]).toEqual([1, ''])
+    expect(r.stderr).toContain('a: 撮った時に Java のイメージを替えている: x\n')
+    expect(r.stderr).toContain('何も書いていない')
   })
 })
 
