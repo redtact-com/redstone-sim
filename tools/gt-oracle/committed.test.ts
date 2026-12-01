@@ -294,6 +294,8 @@ const BREAKS: Record<Rule, Break[]> = {
       /^tick 7: -1,1,-16 の repeater の powered/],
     ['(d) ランプの一生の優先度を替える', () => editQueue(q => { for (const t of q) for (const e of t.entries) if (e.order === 4) e.priority = -1 }),
       /^tick 7: -2,1,-15 の block redstone_lamp の優先度が -1 \(0 のはず\)/],
+    ['(d) 続きの列だけの優先度を替える (続き方の規則でも落ちる)', () => editQueue((_q, fx) => { column(fx, 8)[0].priority = -1 }),
+      /^tick 8: -2,1,-15 の block redstone_lamp の優先度が -1 \(0 のはず\)/],
     ['(d) リピーターの一生の優先度を、使われていない 1 にする', () => editQueue(q => {
       for (const t of q) { for (const e of t.entries) if (e.block === 'repeater') e.priority = 1; t.entries.sort((x, y) => x.delay - y.delay || x.priority - y.priority) }
     }), /^tick 5: -1,1,-16 の block repeater の優先度が 1 \(-3 か -2 か -1 か 0 のはず\)/],
