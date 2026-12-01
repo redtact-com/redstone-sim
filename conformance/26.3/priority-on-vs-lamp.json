@@ -1,0 +1,387 @@
+{
+  "name": "priority-on-vs-lamp",
+  "description": "リピーターの ON (-1) が、ランプの消灯 (0) より先に走る。リピーターとレバーの間にチャンクの境目 (z = -16) がある",
+  "mcVersion": "26.3",
+  "ticks": 34,
+  "region": {
+    "from": [
+      -3,
+      0,
+      -18
+    ],
+    "to": [
+      0,
+      1,
+      -14
+    ]
+  },
+  "blocks": [
+    {
+      "pos": [
+        -3,
+        0,
+        -18
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -3,
+        0,
+        -17
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -3,
+        0,
+        -16
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -3,
+        0,
+        -15
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -3,
+        0,
+        -14
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -2,
+        0,
+        -18
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -2,
+        0,
+        -17
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -2,
+        0,
+        -16
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -2,
+        0,
+        -15
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -2,
+        0,
+        -14
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -1,
+        0,
+        -18
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -1,
+        0,
+        -17
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -1,
+        0,
+        -16
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -1,
+        0,
+        -15
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -1,
+        0,
+        -14
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        -18
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        -17
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        -16
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        -15
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        -14
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -2,
+        1,
+        -15
+      ],
+      "block": "redstone_lamp[lit=false]"
+    },
+    {
+      "pos": [
+        -1,
+        1,
+        -17
+      ],
+      "block": "lever[face=floor,facing=north,powered=false]"
+    },
+    {
+      "pos": [
+        -1,
+        1,
+        -16
+      ],
+      "block": "repeater[delay=1,facing=north,locked=false,powered=false]"
+    },
+    {
+      "pos": [
+        -1,
+        1,
+        -15
+      ],
+      "block": "lever[face=floor,facing=north,powered=false]"
+    }
+  ],
+  "inputs": [
+    {
+      "tick": 2,
+      "pos": [
+        -1,
+        1,
+        -15
+      ],
+      "action": "use"
+    },
+    {
+      "tick": 3,
+      "pos": [
+        -1,
+        1,
+        -15
+      ],
+      "action": "use"
+    },
+    {
+      "tick": 5,
+      "pos": [
+        -1,
+        1,
+        -17
+      ],
+      "action": "use"
+    },
+    {
+      "tick": 8,
+      "pos": [
+        -1,
+        1,
+        -15
+      ],
+      "action": "use"
+    },
+    {
+      "tick": 9,
+      "pos": [
+        -1,
+        1,
+        -15
+      ],
+      "action": "use"
+    }
+  ],
+  "expect": [
+    {
+      "tick": 2,
+      "changes": [
+        {
+          "pos": [
+            -1,
+            1,
+            -15
+          ],
+          "block": "lever[face=floor,facing=north,powered=true]"
+        },
+        {
+          "pos": [
+            -2,
+            1,
+            -15
+          ],
+          "block": "redstone_lamp[lit=true]"
+        }
+      ]
+    },
+    {
+      "tick": 3,
+      "changes": [
+        {
+          "pos": [
+            -1,
+            1,
+            -15
+          ],
+          "block": "lever[face=floor,facing=north,powered=false]"
+        }
+      ]
+    },
+    {
+      "tick": 5,
+      "changes": [
+        {
+          "pos": [
+            -1,
+            1,
+            -17
+          ],
+          "block": "lever[face=floor,facing=north,powered=true]"
+        }
+      ]
+    },
+    {
+      "tick": 7,
+      "changes": [
+        {
+          "pos": [
+            -1,
+            1,
+            -16
+          ],
+          "block": "repeater[delay=1,facing=north,locked=false,powered=true]"
+        },
+        {
+          "pos": [
+            -2,
+            1,
+            -15
+          ],
+          "block": "redstone_lamp[lit=false]"
+        }
+      ]
+    },
+    {
+      "tick": 8,
+      "changes": [
+        {
+          "pos": [
+            -1,
+            1,
+            -15
+          ],
+          "block": "lever[face=floor,facing=north,powered=true]"
+        },
+        {
+          "pos": [
+            -2,
+            1,
+            -15
+          ],
+          "block": "redstone_lamp[lit=true]"
+        }
+      ]
+    },
+    {
+      "tick": 9,
+      "changes": [
+        {
+          "pos": [
+            -1,
+            1,
+            -15
+          ],
+          "block": "lever[face=floor,facing=north,powered=false]"
+        }
+      ]
+    },
+    {
+      "tick": 11,
+      "changes": [
+        {
+          "pos": [
+            -2,
+            1,
+            -15
+          ],
+          "block": "redstone_lamp[lit=false]"
+        }
+      ]
+    }
+  ],
+  "startGameTime": 3832,
+  "generated": {
+    "at": "2026-12-01T09:46:37.369Z",
+    "mc": "26.3",
+    "carpet": "none",
+    "oracle": {
+      "name": "gt-oracle",
+      "commit": "7f8fe35150c8d9dc4eb9de08e6f2de0e89533253",
+      "dataVersion": 5023
+    }
+  }
+}
