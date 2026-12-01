@@ -55,7 +55,32 @@ Java 版 26.3 の実機で撮った fixture の置き場です。採取系は to
 - 1 行が 1 本。足し方と撮り方は tools/gt-oracle/README.md「撮ってコミットする手順」。
 - 群は docs/vanilla の V19 §6.6 の群 (A1 ほか)。相手の無い物は、優先度など見張る物の名前。
 - 「1.21.1 との差」は tick ごとのマスの数で、差があれば最初の tick と座標と、差の列の印も書く。「TS の sim」は「相手なし」の行だけに当て、合わなければ「違う 10 (最初は tick 0 の 0,1,0・印 8138137c): 理由 (issue か docs/vanilla の節)」のように、違うマスの数 (材質は畳む)・最初の tick と座標・違いの列の印・理由を書く (TS は曲げない)。印は違い (tick・座標・左右の字) の列のハッシュで、置く道具が出す下書きの字を写す。どちらの欄も試験 (tools/gt-oracle/committed.test.ts) が数え直す。
-- 今は 1 本も無い (道具と見張りだけを先に入れた。撮った物は #449 の次の PR から)。
 
 | fixture | 群 | 1.21.1 との差 | 判定 | 理由 | TS の sim |
 |---|---|---|---|---|---|
+| attenuation-15-16.json | A1 | 0 | 同じ | — | — |
+| dust-block-repeater.json | A1 | 0 | 同じ | — | — |
+| dust-line-powering.json | A1 | 0 | 同じ | — | — |
+| instant-wire.json | A1 | 0 | 同じ | — | — |
+| lamp-off-delay.json | A1 | 0 | 同じ | — | — |
+| lever-wire-lamp.json | A1 | 0 | 同じ | — | — |
+| pulse-2gt-repeater-d2.json | A1 | 0 | 同じ | — | — |
+| repeater-chain-off.json | A1 | 0 | 同じ | — | — |
+| repeater-delay-1.json | A1 | 0 | 同じ | — | — |
+| repeater-delay-2.json | A1 | 0 | 同じ | — | — |
+| repeater-delay-3.json | A1 | 0 | 同じ | — | — |
+| repeater-delay-4.json | A1 | 0 | 同じ | — | — |
+| repeater-lock-memory.json | A1 | 0 | 同じ | — | — |
+| repeater-lock.json | A1 | 0 | 同じ | — | — |
+| repeater-nc-own-tick.json | A1 | 0 | 同じ | — | — |
+| repeater-pulse-train-101.json | A1 | 0 | 同じ | — | — |
+| short-pulse-repeater.json | A1 | 0 | 同じ | — | — |
+| stone-button.json | A1 | 0 | 同じ | — | — |
+| priority-face-to-face.json | 優先度 | — | 相手なし | 定義は #449 のコメント (2026-11-30) | 一致 |
+| priority-off-vs-self-off.json | 優先度 | — | 相手なし | 定義は #449 のコメント (2026-11-30) | 一致 |
+| priority-on-vs-button.json | 優先度 | — | 相手なし | 定義は #449 のコメント (2026-11-30) | 一致 |
+| priority-on-vs-lamp.json | 優先度 | — | 相手なし | 定義は #449 のコメント (2026-11-30) | 一致 |
+| priority-on-vs-self-off-lock.json | 優先度 | — | 相手なし | 定義は #449 のコメント (2026-11-30) | 一致 |
+| priority-series-vs-self-off.json | 優先度 | — | 相手なし | 定義は #449 のコメント (2026-11-30) | 一致 |
+| priority-side-lock.json | 優先度 | — | 相手なし | 定義は #449 のコメント (2026-11-30) | 一致 |
+| repeater-locked-front-update.json | locked の前方更新 | — | 相手なし | 定義は #449 のコメント (2026-12-01) | 違う 10 (最初は tick 0 の 0,1,0・印 8138137c): 理由は 2 つ。tick 0〜5 の locked (6 マス) は、実機は形状更新でしか直さないので初めの true が残り、TS は近隣更新で数え直して false にする (V07 §5.1)。tick 10・11 のランプ 2 つ (4 マス) は、locked だけが変わった時の前方更新 (V07 §4.12) を TS が出さない (#449) |

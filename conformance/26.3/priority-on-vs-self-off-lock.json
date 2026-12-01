@@ -1,0 +1,330 @@
+{
+  "name": "priority-on-vs-self-off-lock",
+  "description": "側面のリピーターの tick の中の OFF (-2) が、本体の ON (-1) より先に走ってロックを解く",
+  "mcVersion": "26.3",
+  "ticks": 34,
+  "region": {
+    "from": [
+      -17,
+      0,
+      -4
+    ],
+    "to": [
+      -13,
+      1,
+      -1
+    ]
+  },
+  "blocks": [
+    {
+      "pos": [
+        -17,
+        0,
+        -4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -17,
+        0,
+        -3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -17,
+        0,
+        -2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -17,
+        0,
+        -1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -16,
+        0,
+        -4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -16,
+        0,
+        -3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -16,
+        0,
+        -2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -16,
+        0,
+        -1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -15,
+        0,
+        -4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -15,
+        0,
+        -3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -15,
+        0,
+        -2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -15,
+        0,
+        -1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -14,
+        0,
+        -4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -14,
+        0,
+        -3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -14,
+        0,
+        -2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -14,
+        0,
+        -1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -13,
+        0,
+        -4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -13,
+        0,
+        -3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -13,
+        0,
+        -2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -13,
+        0,
+        -1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        -16,
+        1,
+        -3
+      ],
+      "block": "lever[face=floor,facing=north,powered=false]"
+    },
+    {
+      "pos": [
+        -15,
+        1,
+        -3
+      ],
+      "block": "repeater[delay=1,facing=west,locked=false,powered=false]"
+    },
+    {
+      "pos": [
+        -14,
+        1,
+        -3
+      ],
+      "block": "repeater[delay=2,facing=south,locked=false,powered=false]"
+    },
+    {
+      "pos": [
+        -14,
+        1,
+        -2
+      ],
+      "block": "lever[face=floor,facing=north,powered=false]"
+    }
+  ],
+  "inputs": [
+    {
+      "tick": 4,
+      "pos": [
+        -16,
+        1,
+        -3
+      ],
+      "action": "use"
+    },
+    {
+      "tick": 4,
+      "pos": [
+        -14,
+        1,
+        -2
+      ],
+      "action": "use"
+    },
+    {
+      "tick": 5,
+      "pos": [
+        -16,
+        1,
+        -3
+      ],
+      "action": "use"
+    }
+  ],
+  "expect": [
+    {
+      "tick": 4,
+      "changes": [
+        {
+          "pos": [
+            -14,
+            1,
+            -2
+          ],
+          "block": "lever[face=floor,facing=north,powered=true]"
+        },
+        {
+          "pos": [
+            -16,
+            1,
+            -3
+          ],
+          "block": "lever[face=floor,facing=north,powered=true]"
+        }
+      ]
+    },
+    {
+      "tick": 5,
+      "changes": [
+        {
+          "pos": [
+            -16,
+            1,
+            -3
+          ],
+          "block": "lever[face=floor,facing=north,powered=false]"
+        }
+      ]
+    },
+    {
+      "tick": 6,
+      "changes": [
+        {
+          "pos": [
+            -14,
+            1,
+            -3
+          ],
+          "block": "repeater[delay=2,facing=south,locked=true,powered=false]"
+        },
+        {
+          "pos": [
+            -15,
+            1,
+            -3
+          ],
+          "block": "repeater[delay=1,facing=west,locked=false,powered=true]"
+        }
+      ]
+    },
+    {
+      "tick": 8,
+      "changes": [
+        {
+          "pos": [
+            -14,
+            1,
+            -3
+          ],
+          "block": "repeater[delay=2,facing=south,locked=false,powered=true]"
+        },
+        {
+          "pos": [
+            -15,
+            1,
+            -3
+          ],
+          "block": "repeater[delay=1,facing=west,locked=false,powered=false]"
+        }
+      ]
+    }
+  ],
+  "startGameTime": 3474,
+  "generated": {
+    "at": "2026-12-01T09:46:37.369Z",
+    "mc": "26.3",
+    "carpet": "none",
+    "oracle": {
+      "name": "gt-oracle",
+      "commit": "7f8fe35150c8d9dc4eb9de08e6f2de0e89533253",
+      "dataVersion": 5023
+    }
+  }
+}
