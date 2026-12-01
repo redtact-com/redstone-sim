@@ -363,7 +363,8 @@ const SCHEDULE_DELAYS: Readonly<Record<string, readonly number[]>> = {
 
 /**
  * 種類ごとの優先度 (docs/vanilla/02 §3.2)。優先度を名指しして積むのはダイオードだけで、ほかの全部のブロックと流体は 0、
- * 1〜3 は使われていない。リピーターの 0 は、置いた直後の 1 gt の予約 (07 §4.13)
+ * 1〜3 は使われていない。リピーターの 0 は、置いた直後の 1 gt の予約だけなので (07 §4.13)、境目で見る残りはいつも 1。
+ * コンパレーターの 0 は通常の 2 gt の予約でも出るので、残りを見ない
  */
 const PRIORITIES: Readonly<Record<string, readonly number[]>> = { repeater: [-3, -2, -1, 0], comparator: [-1, 0] }
 
@@ -424,6 +425,7 @@ function queueBoardIssues(fx: Fixture): string[] {
     for (const e of column) {
       const priorities = PRIORITIES[e.block ?? ''] ?? [0]
       if (!priorities.includes(e.priority)) out.push(`tick ${t}: ${queueKey(e)} の優先度が ${e.priority} (${priorities.join(' か ')} のはず)`)
+      else if (e.block === 'repeater' && e.priority === 0 && e.delay !== 1) out.push(`tick ${t}: ${queueKey(e)} が優先度 0 で残り ${e.delay} (リピーターの 0 は残り 1 の時だけ)`)
     }
   }
   return out

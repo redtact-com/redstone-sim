@@ -299,6 +299,9 @@ const BREAKS: Record<Rule, Break[]> = {
     ['(d) リピーターの一生の優先度を、使われていない 1 にする', () => editQueue(q => {
       for (const t of q) { for (const e of t.entries) if (e.block === 'repeater') e.priority = 1; t.entries.sort((x, y) => x.delay - y.delay || x.priority - y.priority) }
     }), /^tick 5: -1,1,-16 の block repeater の優先度が 1 \(-3 か -2 か -1 か 0 のはず\)/],
+    ['(d) リピーターの一生の優先度を 0 にする', () => editQueue(q => {
+      for (const t of q) { for (const e of t.entries) if (e.block === 'repeater') e.priority = 0; t.entries.sort((x, y) => x.delay - y.delay || x.priority - y.priority || x.order - y.order) }
+    }), /^tick 5: -1,1,-16 の block repeater が優先度 0 で残り 2 \(リピーターの 0 は残り 1 の時だけ\)/],
     ['(c) リピーターの予約の初めの列を消す', () => editQueue((_q, fx) => { column(fx, 5).shift() }), /^tick 6: -1,1,-16 の block repeater が残り 1 で現れた \(2 のはず\)/],
     ['(c) ランプの予約の初めの列を消す', () => editQueue(q => { q.splice(4, 1) }), /^tick 8: -2,1,-15 の block redstone_lamp が残り 3 で現れた \(4 のはず\)/],
   ],
@@ -562,6 +565,17 @@ describe('見張りの規則 (予約の列で、落としてはいけない物)'
       expect(check({ ticks: 2, blocks, inputs, expect: [], queue, orderTotal: 1 }), String(priority)).toEqual(
         passes.includes(priority) ? [] : [`queueBoard: tick 1: 0,1,0 の ${name} の優先度が ${priority} (${passes.join(' か ')} のはず)`])
     }
+  })
+  it('優先度 0 のリピーターは、残り 1 の時だけ。コンパレーターの 0 と、リピーターのほかの値は、残りを見ない', () => {
+    const o = (block: string, priority: number, delay: number) => check({
+      ticks: 4, blocks: [{ pos: [0, 1, 0], block }], inputs: [{ tick: 1, pos: [0, 1, 0], action: 'use' }], expect: [], orderTotal: 1,
+      queue: Array.from({ length: delay }, (_, i) => at(1 + i, { ...one([0, 1, 0], { block }, delay - i), priority })),
+    })
+    expect(o('repeater', 0, 1)).toEqual([])
+    expect(o('repeater', 0, 3)).toEqual([3, 2].map((d, i) => `queueBoard: tick ${1 + i}: 0,1,0 の block repeater が優先度 0 で残り ${d} (リピーターの 0 は残り 1 の時だけ)`))
+    for (const priority of [-3, -2, -1]) expect(o('repeater', priority, 3), String(priority)).toEqual([])
+    for (const priority of [-1, 0]) expect(o('comparator', priority, 3), String(priority)).toEqual([])
+    expect(o('redstone_lamp', 0, 3)).toEqual([])
   })
   it('予約が無ければ [] と 0。盤面が動いても、その場で起きる変化 (ランプの点灯・レバー) は予約が要らない', () => {
     expect(check({ ...broken, inputs: broken.inputs.slice(0, 1), expect: broken.expect.slice(0, 1), queue: [], orderTotal: 0 })).toEqual([])
