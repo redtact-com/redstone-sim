@@ -61,9 +61,9 @@ describe('engine へ写す形', () => {
     // 定義だけからは、書いたままになる (見張りが、置き場の定義に全部書かせる)
     expect(engineInputs(inputs)[2].block).toBe('lever[facing=north]')
   })
-  it('any で断られた place も消える', () => {
+  it.each(['Fail', 'Pass'])('any で断られた place (%s) も消える', result => {
     const inputs = defWith(LAMP, i => { i.hand.result = 'any' })
-    const records = recordsWith(LAMP, r => { r.result = 'Fail' })
+    const records = recordsWith(LAMP, r => { r.result = result })
     expect(engineInputs(inputs, records).map(i => i.pos)).toEqual([[1, 1, 1], [4, 1, 1], [4, 1, 1], [1, 1, 1], [0, 1, 1]])
   })
 })
@@ -93,10 +93,36 @@ describe('撮った記録と期待を照らす', () => {
     ['9 cave_air を壊した (before なし)', BREAK, r => { r.before = 'minecraft:cave_air' }, /壊す前が cave_air/],
     ['9 void_air を壊した (before なし)', BREAK, r => { r.before = 'minecraft:void_air' }, /壊す前が void_air/],
     ['9 before と違う', BREAK_AIR, r => { r.before = 'minecraft:stone' }, /壊す前が stone \(air のはず\)$/],
+    ['1 Fail のはずが Pass', REFUSED, r => { r.result = 'Pass' }, /戻りが Pass \(Fail のはず\)$/],
+    ['2 手が空かの記録が無い', LAMP, r => { delete r.handEmpty }, /手の物が減っていない/],
+    ['10 place の前の記録が無い', LAMP, r => { delete r.before }, /前か後の状態の記録が無い$/],
+    ['10 place の後の記録が無い', LAMP, r => { delete r.block }, /前か後の状態の記録が無い$/],
+    ['10 断られた place の前と後の記録が無い', REFUSED, r => { delete r.before; delete r.block }, /前か後の状態の記録が無い$/],
+    ['8 壊すの戻りの記録が無い', BREAK, r => { delete r.result }, /壊すの戻りが undefined$/],
+    ['10 break の前の記録が無い', BREAK, r => { delete r.before }, /前か後の状態の記録が無い$/],
+    ['10 break の後の記録が無い', BREAK, r => { delete r.block }, /前か後の状態の記録が無い$/],
+    ['11 壊した人のモードが違う', BREAK, r => { r.mode = 'survival' }, /壊した人のモードが survival \(creative のはず\)$/],
+    ['11 壊した人のモードの記録が無い', BREAK_AIR, r => { delete r.mode }, /壊した人のモードが undefined \(creative のはず\)$/],
+    ['12 壊しても変わらない物 (水)', BREAK, r => { r.before = r.block = 'minecraft:water[level=0]' }, /^tick 2 の break \[1,1,1\]: 壊した後も water\[level=0\] のまま/],
   ]
+  // 見本の手は tick 0〜2 に偏っているので、tick をずらした形と、全部を同じ tick に入れた形でも当てる
+  const MOVES: [name: string, f: (tick: number) => number][] = [['そのまま', t => t], ['7 tick 後ろ', t => t + 7], ['全部 tick 3', () => 3]]
+  const moved = <T extends { tick?: unknown }>(list: readonly T[], f: (tick: number) => number): T[] => list.map(x => ({ ...x, tick: f(x.tick as number) }))
   it.each(cases)('%s', (_what, k, f, message) => {
-    const got = inputMismatch(handDef.inputs, recordsWith(k, f))
-    expect(got.filter(m => message.test(m)), got.join(' / ') || '(何も出ない)').toHaveLength(1)
+    for (const [name, move] of MOVES) {
+      const got = inputMismatch(moved(handDef.inputs, move), moved(recordsWith(k, f), move))
+      const want = new RegExp(message.source.replace(/^\^tick \d+/, '^tick \\d+'))
+      expect(got.filter(m => want.test(m)), `${name}: ${got.join(' / ') || '(何も出ない)'}`).toHaveLength(1)
+    }
+  })
+  // 1 手だけの定義。place だけ・break だけでも、照らす (hasHand)
+  it.each([RB, REFUSED, BREAK, BREAK_AIR])('入力が %i 番の 1 手だけの定義も照らす', k => {
+    const inputs = [handDef.inputs[k]]
+    const record = (f: (r: Loose) => void) => [recordsWith(k, f)[k]]
+    expect(hasHand(inputs)).toBe(true)
+    expect(inputMismatch(inputs, record(() => {}))).toEqual([])
+    expect(inputMismatch(inputs, record(r => { r.result = 'x' })).join()).toMatch(/戻りが x/)
+    expect(inputMismatch(inputs, [])).toEqual(['入力の記録の数か並びが、定義と違う'])
   })
   it('記録が足りない・余る・並びが違う', () => {
     const r = handRecords(100)
@@ -113,6 +139,10 @@ describe('撮った記録と期待を照らす', () => {
   })
   it('any は、戻りの種類だけを問わない。置けた時の状態・断られた時の前後・輪郭・置いた先は照らす', () => {
     const inputs = defWith(LAMP, i => { i.hand.result = 'any' })
+    for (const result of [undefined, null, 'Consume', 'TryEmptyHandInteraction']) {
+      const got = inputMismatch(inputs, recordsWith(LAMP, r => { r.result = result; r.block = r.before }))
+      expect(got, String(result)).toEqual([`tick 0 の place [2,1,1]: 戻りが ${String(result)} (any のはず)`])
+    }
     const with_ = (f: (r: Loose) => void) => inputMismatch(inputs, recordsWith(LAMP, f))
     const refused = (r: Loose) => { r.result = 'Fail'; r.handEmpty = false; r.block = r.before }
     expect(with_(() => {})).toEqual([])
@@ -128,6 +158,25 @@ describe('撮った記録と期待を照らす', () => {
     const inputs = defWith(BREAK, i => { i.hand = { before: 'any' } })
     expect(inputMismatch(inputs, recordsWith(BREAK, r => { r.before = 'minecraft:air' }))).toEqual([])
     expect(inputMismatch(inputs, recordsWith(BREAK, r => { r.result = false }))).toHaveLength(1)
+  })
+  it.each(['any', 'water', 'water[level=0]'])('before に %s と書いても、壊して変わらない物は止める', before => {
+    const inputs = defWith(BREAK, i => { i.hand = { before } })
+    expect(inputMismatch(inputs, recordsWith(BREAK, r => { r.before = r.block = 'minecraft:water[level=0]' }))).toHaveLength(1)
+  })
+  it('戻りが偽の物 (コマンドブロックほか) は、戻りの 1 件だけを出す', () => {
+    const inputs = defWith(BREAK, i => { i.hand = { before: 'any' } })
+    const refused = (r: Loose) => { r.result = false; r.before = r.block = 'minecraft:command_block[conditional=false,facing=north]' }
+    expect(inputMismatch(inputs, recordsWith(BREAK, refused))).toEqual(['tick 2 の break [1,1,1]: 壊すの戻りが false'])
+  })
+  it('期待が Pass なら、Fail で止める', () => {
+    const inputs = defWith(REFUSED, i => { i.hand.result = 'Pass' })
+    expect(inputMismatch(inputs, recordsWith(REFUSED, r => { r.result = 'Pass' }))).toEqual([])
+    expect(inputMismatch(inputs, handRecords(100))).toEqual(['tick 0 の place [2,1,1]: 戻りが Fail (Pass のはず)'])
+  })
+  it('mode が survival の定義は、survival の記録だけが合う', () => {
+    const inputs = defWith(BREAK, i => { i.hand = { mode: 'survival' } })
+    expect(inputMismatch(inputs, recordsWith(BREAK, r => { r.mode = 'survival' }))).toEqual([])
+    expect(inputMismatch(inputs, handRecords(100))).toEqual(['tick 2 の break [1,1,1]: 壊した人のモードが creative (survival のはず)'])
   })
   it('before に書いたプロパティを照らす', () => {
     const inputs = defWith(BREAK, i => { i.hand = { before: 'redstone_lamp[lit=true]' } })
@@ -188,6 +237,10 @@ describe('形の検査 (起動の前)', () => {
     const got = unsupported({ ...handDef, inputs: defWith(k, f) })
     expect(got.filter(m => message.test(m)), got.join(' / ') || '(何も出ない)').toHaveLength(1)
   })
+  it('後ろの手・遅い tick の手も見る', () => {
+    const inputs = [...handDef.inputs, ...defWith(RB, i => { i.hand.face = 'top' }).slice(0, 1).map(i => ({ ...i, tick: 8 }))]
+    expect(handProblems({ ...handDef, inputs })).toEqual(['tick 8 の place [1,1,1]: hand.face が 6 方向の名前でない'])
+  })
   it.each([
     ['down', [2, 0, 1]], ['up', [2, 2, 1]], ['north', [2, 1, 0]], ['south', [2, 1, 2]], ['west', [1, 1, 1]], ['east', [3, 1, 1]],
   ])('押す面 %s の先は、その 1 マスだけ', (face, next) => {
@@ -205,6 +258,15 @@ describe('形の検査 (起動の前)', () => {
     expect(handProblems(reversed)).toEqual(['place か break を持つ定義の inputs が、tick の昇順でない'])
     const uses: DefinitionInput[] = [{ tick: 5, pos: [0, 1, 0], action: 'use' }, { tick: 2, pos: [0, 1, 0], action: 'use' }]
     expect(handProblems({ ...handDef, inputs: uses })).toEqual([])
+    // place だけ・break だけでも止める。隣どうしを比べるので、途中の 1 か所でも止まる
+    const use = (tick: number): DefinitionInput => ({ tick, pos: [4, 1, 1], action: 'use' })
+    for (const k of [RB, BREAK]) {
+      const hand = (tick: number) => ({ ...handDef.inputs[k], tick })
+      for (const bad of [[hand(5), use(2)], [use(5), hand(2)], [use(0), use(5), hand(3)], [hand(0), use(5), hand(3)], [hand(0), hand(5), hand(3)]]) {
+        expect(handProblems({ ...handDef, inputs: bad }), JSON.stringify(bad.map(i => [i.tick, i.action]))).toEqual(['place か break を持つ定義の inputs が、tick の昇順でない'])
+      }
+      expect(handProblems({ ...handDef, inputs: [use(0), hand(5), use(5)] })).toEqual([])
+    }
   })
 })
 
@@ -217,6 +279,10 @@ describe('手元だけの定義と、sim に当てない定義', () => {
     expect(localOnly(defWith(RB, i => { i.hand.result = 'any' }))).toEqual(['tick 0 の place [1,1,1]: result が any の定義は置けない'])
     expect(localOnly(defWith(BREAK, i => { i.hand = { before: 'any' } }))).toEqual(['tick 2 の break [1,1,1]: before が any の定義は置けない'])
     expect(localOnly(defWith(BREAK, i => { i.hand = { mode: 'survival' } }))).toEqual(['tick 2 の break [1,1,1]: mode が survival の定義は置けない'])
+    // 最初の手でなくても落とす
+    expect(localOnly(defWith(LEVER, i => { i.hand.result = 'any' }))).toEqual(['tick 0 の place [4,1,1]: result が any の定義は置けない'])
+    expect(localOnly(defWith(BREAK_AIR, i => { i.hand.before = 'any' }))).toEqual(['tick 2 の break [0,1,1]: before が any の定義は置けない'])
+    expect(localOnly(defWith(BREAK_AIR, i => { i.hand.mode = 'survival' }))).toEqual(['tick 2 の break [0,1,1]: mode が survival の定義は置けない'])
   })
   it.each([
     'tube_coral_block', 'brain_coral_block', 'bubble_coral_block', 'fire_coral_block', 'horn_coral_block',
@@ -232,15 +298,17 @@ describe('手元だけの定義と、sim に当てない定義', () => {
     const [rb, , refused, , use, brk, air] = handDef.inputs
     expect(outOfSim(only(use))).toBe(false)
     expect(outOfSim(only(use, rb))).toBe(true)
+    expect(outOfSim(only(use, { ...rb, tick: 7 }))).toBe(true)
     expect(outOfSim(only(use, brk))).toBe(true)
     expect(outOfSim(only(use, air))).toBe(false)
     expect(outOfSim(only(use, refused))).toBe(false)
-    expect(localOnly(only(use, refused))).toEqual([])
     expect(outOfSim(only(use, { ...brk, hand: { before: 'cave_air' } }))).toBe(false)
     expect(outOfSim(only(use, { ...brk, hand: { before: 'any' } }))).toBe(false)
     expect(outOfSim(only(use, { ...brk, hand: { before: 'stone' } }))).toBe(true)
-    // 空気を壊すだけの定義は、sim にも当てられないので、置けない
-    const alone = 'break があるのに、置けた place も、空気でない物を壊す break も無い (TS の sim に当てられず、壊す所も見ていない)'
+    // 空気を壊すだけ・断られるだけの定義は、fixture では何も見ていないので、置けない
+    const alone = 'place か break があるのに、置けた place も、空気でない物を壊す break も無い (fixture では、置く・壊すを何も見ていない)'
+    expect(localOnly(only(use))).toEqual([])
+    expect(localOnly(only(use, refused))).toEqual([alone])
     expect(localOnly(only(use, air))).toEqual([alone])
     expect(localOnly(only(use, refused, air))).toEqual([alone])
     expect(localOnly(only(use, { ...brk, hand: { before: 'any' } }))).toContain(alone)

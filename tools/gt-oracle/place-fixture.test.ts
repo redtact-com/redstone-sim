@@ -361,7 +361,7 @@ describe('置く・壊す', () => {
     expect(run(['--sync-text'], root).written).toEqual([HAND])
     expect(placed(HAND)).toEqual({ ...before, description: '直した文' })
   })
-  // 撮る時に失敗にする条件 (PR #460 の本文 §3 の 9 つ) を 1 つずつ。2 回とも同じに崩すので、2 回の比べでは止まらない
+  // 撮る時に失敗にする条件 (PR #460 の本文 §3 の 12 個) を 1 つずつ。2 回とも同じに崩すので、2 回の比べでは止まらない
   const stops: [what: string, message: RegExp, f: () => void][] = [
     ['1 戻りの種類', /hand-sample: tick 0 の place \[1,1,1\]: 戻りが Pass \(Success のはず\)/, () => record(RB, r => { r.result = 'Pass' })],
     ['2 手が空でない', /hand-sample: tick 0 の place \[2,1,1\]: .*手の物が減っていない/, () => record(LAMP_AT, r => { r.handEmpty = false })],
@@ -375,6 +375,14 @@ describe('置く・壊す', () => {
     ['9 空気を壊した', /hand-sample: .*壊す前が air \(空気を壊すなら/, () => record(BREAK, r => { r.before = 'minecraft:air' })],
     ['記録が足りない', /hand-sample: 入力の数か並びが、定義と違う/, () => both<OracleResult>(HAND_RESULT, r => { r.inputs.splice(1, 1) })],
     ['use が Pass', /hand-sample: use の結果が Pass/, () => record(4, r => { r.result = 'Pass' })],
+    ['10 place の前の記録が無い', /hand-sample: .*前か後の状態の記録が無い/, () => record(LAMP_AT, r => { delete r.before })],
+    ['10 break の前の記録が無い', /hand-sample: .*前か後の状態の記録が無い/, () => record(BREAK, r => { delete r.before })],
+    ['11 壊した人のモードが違う', /hand-sample: .*壊した人のモードが survival/, () => record(BREAK, r => { r.mode = 'survival' })],
+    ['12 壊しても変わらない', /hand-sample: .*壊した後も water\[level=0\] のまま/, () => record(BREAK, r => { r.before = r.block = 'minecraft:water[level=0]' })],
+    ['place が入った gameTime が違う', /hand-sample: tick 0 の入力の gameTime が 1/, () => record(LEVER, r => { r.gameTime = 1 })],
+    ['break が入った gameTime が違う', /hand-sample: tick 2 の入力の gameTime が 1/, () => record(BREAK, r => { r.gameTime = 1 })],
+    ['畳まれる替わり方 (石 → 白い羊毛)', /hand-sample: .*盤面が 1 マス違う \(最初は tick 8 の 0,0,1: 実機 white_wool・fixture stone\)/, () =>
+      both<OracleResult>(HAND_RESULT, r => { for (const t of r.ticks) if (t.tick >= 8) t.blocks['0,0,1'] = 'minecraft:white_wool' })],
     ['置いた先が片方だけ違う', /入力の効き方/, () => edit<OracleResult>('b', HAND_RESULT, r => { r.inputs[LEVER].pressed = 'minecraft:dirt' })],
   ]
   it.each(stops)('%s で止まる', (_what, message, f) => {
@@ -394,12 +402,16 @@ describe('置く・壊す', () => {
   it.each<[string, RegExp, (def: Loose) => void]>([
     ['result が any', /見張り \(inputs\) で落ちる: .*result が any/, d => { d.inputs[RB].hand.result = 'any' }],
     ['before が any', /見張り \(inputs\) で落ちる: .*before が any/, d => { d.inputs[BREAK].hand = { before: 'any' } }],
-    ['mode が survival', /見張り \(inputs\) で落ちる: .*mode が survival/, d => { d.inputs[BREAK].hand = { mode: 'survival' } }],
     ['block が一部だけ', /見張り \(definition\) で落ちる: inputs が定義と違う/, d => { d.inputs[LEVER].block = 'lever[facing=north]' }],
     ['hand の形が違う', /hand-sample: .*hand\.face が 6 方向の名前でない/, d => { d.inputs[RB].hand.face = 'top' }],
   ])('定義の %s は、撮れても置けない', (_what, message, f) => {
     redefine(f)
     expectStopped(place(), message)
+  })
+  it('定義の mode が survival は、survival で撮れても置けない', () => {
+    redefine(d => { d.inputs[BREAK].hand = { mode: 'survival' } })
+    record(BREAK, r => { r.mode = 'survival' })
+    expectStopped(place(), /見張り \(inputs\) で落ちる: .*mode が survival/)
   })
 })
 

@@ -160,8 +160,8 @@ export function localOnly(inputs: readonly DefinitionInput[]): string[] {
       if (breakHand(i).mode === 'survival') bad('mode が survival の定義は置けない')
     }
   }
-  if (inputs.some(isBreak) && !outOfSim(inputs)) {
-    out.push('break があるのに、置けた place も、空気でない物を壊す break も無い (TS の sim に当てられず、壊す所も見ていない)')
+  if (hasHand(inputs) && !outOfSim(inputs)) {
+    out.push('place か break があるのに、置けた place も、空気でない物を壊す break も無い (fixture では、置く・壊すを何も見ていない)')
   }
   return out
 }
@@ -208,8 +208,10 @@ export function inputMismatch(inputs: readonly DefinitionInput[], records: reado
 function placeMismatch(i: DefinitionInput, r: InputRecord): string[] {
   const out: string[] = []
   const want = placeHand(i).result ?? 'Success'
-  const block = String(r.block)
-  if (want !== 'any' && r.result !== want) out.push(`戻りが ${String(r.result)} (${want} のはず)`)
+  // 無い記録は「変わった」「空気でない」と読めてしまうので、照らす前に止める
+  if (typeof r.before !== 'string' || typeof r.block !== 'string') return ['前か後の状態の記録が無い']
+  const block = r.block
+  if (want === 'any' ? !['Success', 'Fail', 'Pass'].includes(String(r.result)) : r.result !== want) out.push(`戻りが ${String(r.result)} (${want} のはず)`)
   if (r.pressedEmpty !== false) out.push(`押したマス ${String(r.pressed)} の輪郭の形が空 (実機の操作では押せない)`)
   if (!same(r.target, i.pos)) out.push(`置いた先のマスが ${JSON.stringify(r.target)}`)
   if (r.result !== 'Success') {
@@ -224,9 +226,12 @@ function placeMismatch(i: DefinitionInput, r: InputRecord): string[] {
 
 function breakMismatch(i: DefinitionInput, r: InputRecord): string[] {
   const out: string[] = []
-  const { before } = breakHand(i)
-  const got = String(r.before)
+  const { before, mode = 'creative' } = breakHand(i)
+  if (typeof r.before !== 'string' || typeof r.block !== 'string') return ['前か後の状態の記録が無い']
+  const got = r.before
+  if (r.mode !== mode) out.push(`壊した人のモードが ${String(r.mode)} (${mode} のはず)`)
   if (r.result !== true) out.push(`壊すの戻りが ${String(r.result)}`)
+  else if (!isAir(got) && r.block === got) out.push(`壊した後も ${normalizeState(got)} のまま (水と溶岩は、壊しても何も起きない)`)
   if (before === undefined) {
     if (isAir(got)) out.push(`壊す前が ${normalizeState(got)} (空気を壊すなら before: "air" と書く)`)
   } else if (before !== 'any' && !fitsState(before, got)) {

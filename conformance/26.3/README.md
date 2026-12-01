@@ -5,14 +5,14 @@ Java 版 26.3 の実機で撮った fixture の置き場です。採取系は to
 
 ## 読む人へ
 
-- 形式は 1.21.1 の fixture と同じで、`startGameTime` と `generated.oracle` だけが多い。
+- 形式は 1.21.1 の fixture と同じで、`startGameTime` と `generated.oracle` と、入力の `place`・`break` だけが多い。
   - `startGameTime`: 0 以上の整数。tick t (t ≧ 0) の gameTime は `startGameTime + t` で、tick -1 は tick 0 と同じ
   - `generated.oracle.commit`: 採取系の commit (develop の 40 桁)。採取系の範囲は tools/gt-oracle/provenance.ts の CAPTURE_PATHS
 - **同じ tick の入力は、`inputs` の並びのまま続けて入れた**。同じ tick では、コマンド (setblock・item・summon・kill) を use・place・break より先に書いてある。
 - `place` と `break` は、プレイヤーの設置と破壊 (docs/vanilla の 04 §4.13・§4.14。#458)。
   - `{tick, pos, action: "place", block}`: pos は置いた先のマス、block は、置いた入力から戻った直後に読み直した状態 (26.3 の記録)。どれも「置けた手」で、断られた手は書いていない。**block も expect と同じく、エンジンに合わせて書き換えない**。
   - `{tick, pos, action: "break"}`: クリエイティブの偽プレイヤーで壊した記録。
-  - 撮る側の欄 (押すマス・面・持ち物・向き・しゃがみ) は、定義 (tools/gt-oracle/definitions) の `hand` にある。
+  - 撮る側の欄 (押すマス・面・当たりの点・持ち物・向き・しゃがみと、照らした期待) は、定義 (tools/gt-oracle/definitions) の `hand` にある。
 - tick の規約は tools/mc-harness/README.md と同じ (state[t] は tick t の全相の後、tick t の入力の直後)。比べているのは tick の境目の盤面だけで、tick の中の順は見ていない (R18 の O4・O5)。
 - `description` は定義の文のままで、sim やハーネスについての文は古いことがある。`skipUntil`・`skipReason` は写していない (1.21.1 の TS の事情なので)。
 - docs (読む用の Web) からはまだ引けない。`[実機 26.3: 名前]` の印は、今の生成器では 1.21.1 の置き場を引く。

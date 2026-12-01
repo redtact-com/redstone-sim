@@ -360,6 +360,9 @@ describe('結果を fixture の形に写す', () => {
     const result = handResult(1000)
     result.inputs[0] = { ...result.inputs[0], handEmpty: false }
     expect(() => resultToFixture(plan, result, meta)).toThrow('hand-sample: 置く・壊すの記録が、定義の期待と違う:\n  tick 0 の place [1,1,1]: 戻りは Success だが、手の物が減っていない')
+    const broken = handResult(1000)
+    broken.inputs[5] = { ...broken.inputs[5], before: 'minecraft:air' }
+    expect(() => resultToFixture(plan, broken, meta)).toThrow('hand-sample: 置く・壊すの記録が、定義の期待と違う:\n  tick 2 の break [1,1,1]: 壊す前が air')
   })
   it('settle 後が定義と違えば座標つきで返す', () => {
     const r = fakeResult()

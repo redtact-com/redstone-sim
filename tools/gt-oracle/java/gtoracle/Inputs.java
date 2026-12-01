@@ -221,7 +221,7 @@ final class Inputs {
             throw new IllegalArgumentException("サバイバルの破壊では写せない: " + this.stateAt(p));
          }
       }
-      log.addProperty("mode", mode.getName());
+      log.addProperty("mode", who.gameMode().getName());
       log.addProperty("before", this.stateAt(p));
       log.addProperty("result", who.gameMode.destroyBlock(p));
       log.addProperty("block", this.stateAt(p));
