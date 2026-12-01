@@ -5,7 +5,7 @@ import { VERBATIM } from '../ip-hygiene-patterns.js'
 import { runFixtureOnSim, type Fixture } from '../../packages/sim/test/fixture-runner.js'
 import { diffAgainstBaseline, rawBoards } from './compare.js'
 import {
-  checkCommitted, checkFixture, committedVersions, diffCell, draftRow, loadCommitted, parseTable, QUEUE_NAMES, RULES, TABLE_HEADER, MAX_BYTES,
+  checkCommitted, checkFixture, committedVersions, diffCell, draftRow, loadCommitted, parseTable, RULES, TABLE_HEADER, MAX_BYTES,
   type CommittedContext, type Rule,
 } from './committed.js'
 import { buildPlan, definitionsDir, resolveDefinition, type Definition } from './gen-datapack.js'
@@ -457,8 +457,6 @@ describe('見張りの規則 (見本)', () => {
   it('予約の列を持たない物も、持つ物も、一覧のとおりなら通る', () => {
     const files = { 'lamp-off-delay': fixtureText(lamp), 'priority-on-vs-lamp': prioWithoutQueue() }
     expect(checkCommitted(context({ files, queueNames: [] }))).toEqual([])
-    // 一覧は今は空 (道具と見張りだけを先に入れた)
-    expect(QUEUE_NAMES).toEqual([])
   })
   it('規則の全部に壊し方がある', () => {
     expect(Object.keys(BREAKS).sort()).toEqual(Object.keys(RULES).sort())
