@@ -533,6 +533,13 @@ describe('見張りの規則 (予約の列で、落としてはいけない物)'
   it('予約が無ければ [] と 0。盤面が動いても、その場で起きる変化 (ランプの点灯・レバー) は予約が要らない', () => {
     expect(check({ ...broken, inputs: broken.inputs.slice(0, 1), expect: broken.expect.slice(0, 1), queue: [], orderTotal: 0 })).toEqual([])
   })
+  it('tick 0 に壊した素子の予約も、初めの盤面にあった物なので落とさない', () => {
+    const blocks: Fixture['blocks'] = [{ pos: [0, 0, 0], block: 'stone' }, { pos: [0, 1, 0], block: 'redstone_lamp[lit=true]' }]
+    const inputs = [{ tick: 0, pos: [0, 1, 0], action: 'setblock', block: 'air' }] as Fixture['inputs']
+    const expected = [{ tick: 0, changes: [{ pos: [0, 1, 0], block: 'air' }] }] as Fixture['expect']
+    const queue = [0, 1, 2, 3].map(t => at(t, one([0, 1, 0], { block: 'redstone_lamp' }, 4 - t)))
+    expect(check({ ticks: 4, blocks, inputs, expect: expected, queue, orderTotal: 1 })).toEqual([])
+  })
   it('入力の触れたマスは、(b) と (c) では見ない', () => {
     const blocks: Fixture['blocks'] = [{ pos: [0, 0, 0], block: 'stone' }, { pos: [0, 1, 0], block: 'redstone_lamp[lit=true]' }]
     const inputs = [{ tick: 2, pos: [0, 1, 0], action: 'setblock', block: 'redstone_lamp[lit=false]' }] as Fixture['inputs']
