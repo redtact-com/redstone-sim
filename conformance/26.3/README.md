@@ -41,12 +41,22 @@ Java 版 26.3 の実機で撮った fixture の置き場です。採取系は to
 | fixture | 群 | 1.21.1 との差 | 判定 | 理由 | TS の sim |
 |---|---|---|---|---|---|
 | attenuation-15-16.json | A1 | 0 | 同じ | — | — |
+| comparator-compare.json | A1 | 0 | 同じ | — | — |
+| comparator-nc-own-tick.json | A1 | 0 | 同じ | — | — |
+| comparator-side-redstone-block.json | A1 | 0 | 同じ | — | — |
+| comparator-side-reject.json | A1 | 0 | 同じ | — | — |
+| comparator-side-retime.json | A1 | 0 | 同じ | — | — |
+| comparator-subtract.json | A1 | 0 | 同じ | — | — |
 | dust-block-repeater.json | A1 | 0 | 同じ | — | — |
+| dust-cross-powering.json | A1 | 0 | 同じ | — | — |
 | dust-line-powering.json | A1 | 0 | 同じ | — | — |
+| dust-weak-source-mix.json | A1 | 0 | 同じ | — | — |
 | instant-wire.json | A1 | 0 | 同じ | — | — |
 | lamp-off-delay.json | A1 | 0 | 同じ | — | — |
 | lever-wire-lamp.json | A1 | 0 | 同じ | — | — |
 | pulse-2gt-repeater-d2.json | A1 | 0 | 同じ | — | — |
+| pulse-gen.json | A1 | 0 | 同じ | — | — |
+| redstone-block-static.json | A1 | 0 | 同じ | — | — |
 | repeater-chain-off.json | A1 | 0 | 同じ | — | — |
 | repeater-delay-1.json | A1 | 0 | 同じ | — | — |
 | repeater-delay-2.json | A1 | 0 | 同じ | — | — |
@@ -58,6 +68,7 @@ Java 版 26.3 の実機で撮った fixture の置き場です。採取系は to
 | repeater-pulse-train-101.json | A1 | 0 | 同じ | — | — |
 | short-pulse-repeater.json | A1 | 0 | 同じ | — | — |
 | stone-button.json | A1 | 0 | 同じ | — | — |
+| torch-chain-2.json | A1 | 0 | 同じ | — | — |
 | priority-face-to-face.json | 優先度 | — | 相手なし | 定義は #449 のコメント (2026-11-30) | 一致 |
 | priority-off-vs-self-off.json | 優先度 | — | 相手なし | 定義は #449 のコメント (2026-11-30) | 一致 |
 | priority-on-vs-button.json | 優先度 | — | 相手なし | 定義は #449 のコメント (2026-11-30) | 一致 |
