@@ -253,7 +253,7 @@ blocks.json の注意:
 
 1. 同じ jar と libraries をクラスパスに置いた自作の小さな Java プログラムで、SharedConstants#tryDetectVersion と Bootstrap#bootStrap を呼ぶ。
 2. BuiltInRegistries.BLOCK を順に回し、各状態について isRedstoneConductor・isSignalSource・getPistonPushReaction・getDestroySpeed・
-   hasBlockEntity・canBeReplaced・isSolid・isCollisionShapeFullBlock・isFaceSturdy (上・下)・hasAnalogOutputSignal を問い、TSV に書く。
+   hasBlockEntity・canBeReplaced・isSolid・isCollisionShapeFullBlock・isFaceSturdy (上・下)・hasAnalogOutputSignal を問い、TSV に書く。2026-12-01 に、輪郭の形 (getShape) の箱の数と外接箱・当たり判定の形が空か、の列を足した (レバーとボタンの箱。09 §3.5)。
    取得器は空のブロック取得器 (EmptyBlockGetter)、位置は原点にする。
 3. 1.21.1 は難読化されているので、tools/decompile が公式 mappings で作った再マップ済み jar を先に置く。
 4. 動的形状のブロックは「BE なし」の答えになる。シュルカーボックスは閉じた状態の答え (導体) になるので、開いた状態の扱いは別に持つ (§4.4)。
@@ -628,7 +628,7 @@ reinforced_deepslate, lodestone, nether_portal, end_portal, end_gateway, barrier
 
 - 値は 1 状態につき 6 方向 × 3 種 = **18 個**である。動的形状でないブロックは、状態のキャッシュを作る時に「空のブロック取得器・原点」で 18 個を計算して持つ。
   だから位置にも周りのブロックにも依らない。状態表の列にできる。
-- 動的形状のブロック (キャッシュを持たない) は、問われるたびにその位置で計算する。支えに効くのはシュルカーボックスである (§4.4.3)。
+- 動的形状のブロック (キャッシュを持たない) は、問われるたびにその位置で計算する。支えに効くのは 2 通りある。BE を読むのはシュルカーボックス (§4.4.3) と moving_piston (付録 A.1・E.1)。座標のずれ (x・z) で形が動くのは bamboo で、上面と下面の CENTER が座標で変わる (床置きのトーチ・感圧板・ランタンが、載る座標と載らない座標がある。原点の答えは偽)。
 - 全面が FULL の面は、CENTER と RIGID も真である。空の面は 3 種とも偽である。3 種が割れるのは、面を一部だけ覆う形 (塀・柵・板ガラスなど) だけである。
 
 **縦切りの 5 種の値** (26.3)。5 種とも getBlockSupportShape を上書きせず、動的形状でもない。
@@ -667,7 +667,7 @@ reinforced_deepslate, lodestone, nether_portal, end_portal, end_gateway, barrier
 | ChorusFlowerBlock | 支え専用の形 |
 | CeilingHangingSignBlock・WallHangingSignBlock | 輪郭の形 (当たり判定とは別) |
 
-- 5 種の外の値は、状態ダンプ (§3.7 B) で取る。初めのダンプの列は「上面と下面の FULL」だけだった。2026-11-29 に 6 方向 × 3 種の 18 個に広げて、全状態を取り直した。**repeater (64 状態) と comparator (16 状態) は、下面の 3 個だけが真で、上面と横の 4 面の 15 個は偽**である (状態に依らない。表と求め方は 07 §3.4)。ボタン 15 種 (各 24 状態) は noCollision で支えの形が空なので、18 個とも偽である。
+- 5 種の外の値は、状態ダンプ (§3.7 B) で取る。初めのダンプの列は「上面と下面の FULL」だけだった。2026-11-29 に 6 方向 × 3 種の 18 個に広げて、全状態を取り直した。**repeater (64 状態) と comparator (16 状態) は、下面の 3 個だけが真で、上面と横の 4 面の 15 個は偽**である (状態に依らない。表と求め方は 07 §3.4)。ボタン 15 種 (各 24 状態) は noCollision で支えの形が空なので、18 個とも偽である (stone_button・oak_button の表と数え方は 09 §3.6 の「面の支え」)。
 - 床置きの CENTER には、支えとは別の門番が 1 つある。Block#canSupportCenter は、下向きの面を問われた相手がタグ unstable_bottom_center
   (木のフェンスゲート 13 種) なら、支えを見ずに偽を返す (付録 C.1 のランタンの行)。RIGID の入口 (Block#canSupportRigidBlock) は真下の上面だけを問う。
 
@@ -931,7 +931,7 @@ pub struct StateInfo {
 
 [26.3 読解: NeighborUpdater#executeShapeUpdate・Block#updateOrDestroy・Level#destroyBlock] 仕組みそのものは 04 §4.6・§4.10・§5.3 にある。ここには族に効く所だけを書く。
 
-1. あるブロックの書き込み (フラグ 16 なし) が、6 隣へ SU を西・東・北・南・下・上の順に積む。SU には積んだ時点の相手の状態が入る。
+1. あるブロックの書き込み (フラグ 16 なし) が、6 隣へ SU を西・東・北・南・下・上の順に積む。SU には、書いた側が渡した相手の状態が入る (積む時に世界を読み直さない)。
 2. 受け手の updateShape が、今の自分の状態・相手の向き・相手の状態から、新しい状態を返す。予約 tick もここで積む。
 3. 返った状態が今と同じなら何もしない。
 4. 別の状態なら setBlock する。フラグは SU のフラグ (元の書き込みから 1 と 32 を落とした値) で、普通は 2 になる。NC は出ない。SU は深さを 1 減らして続く (04 §4.7)。
@@ -1406,14 +1406,14 @@ VegetationBlock#updateShape は、向きによらず SU のたびに存続を見
 #### E.1 データ (生成物にする)
 
 - 状態ごとの面の表 (§7.1 の延長): 6 面 × FULL・CENTER・RIGID の頑丈さ、legacy solid、塀の帯 5 本 (中心・北・東・南・西) を当たり判定の底面が覆うかの 5 ビット、当たり判定の上面が空でないか、6 面それぞれが「支えの形か当たり判定で満ちる」か (MultifaceBlock#canAttachTo 用)。
-- 動的な形 (moving_piston・シュルカーボックス) だけ実行時に求める。moving_piston は BE が付く前の SU では空の形として扱う (付録 A.1)。
+- 動的な形 (BE を読む moving_piston・シュルカーボックスと、座標で変わる bamboo の上面・下面の CENTER と塀の中心の帯、pointed_dripstone・sulfur_spike の base の塀の 4 辺の帯) だけ実行時に求める。moving_piston は BE が付く前の SU では空の形として扱う (付録 A.1)。
 - タグは版ごとの data から生成し、ブロックの集合 (ビット集合) で持つ。walls・wall_post_override・fences・wooden_fences・shulker_boxes・snow・prevents_nearby_leaf_decay・supports_* など。
 - 接続の例外 (Block#isExceptionForConnection) は、クラス (LeavesBlock の全部) と名指しとタグの合成なので、生成のときに 1 つの集合へ畳む。
 
 #### E.2 updateShape の口
 
-- 1 つの関数にする。受け取るのは「今の状態・相手の向き・相手の状態 (積んだ時点)・世界の読み取り・予約の口・乱数」。返すのは新しい状態 (空気を含む)。書き込みとフラグは 04 の共通部 (Block#updateOrDestroy 相当) に任せる。
-- 「渡された相手の状態」と「世界を読む」の区別を、付録 B.1 の表どおりに守る。SU のレコードに、積んだ時点の相手の状態を持たせる (04 §7.1)。
+- 1 つの関数にする。受け取るのは「今の状態・相手の向き・相手の状態 (書いた側が渡したもの)・世界の読み取り・予約の口・乱数」。返すのは新しい状態 (空気を含む)。書き込みとフラグは 04 の共通部 (Block#updateOrDestroy 相当) に任せる。
+- 「渡された相手の状態」と「世界を読む」の区別を、付録 B.1 の表どおりに守る。SU のレコードに、書いた側が渡した相手の状態を持たせる (積む時に世界を読み直さない) (04 §7.1)。
 - 支えは表で持つ。何を見るか (真下のタグ・真下の面・取り付け先の面・legacy solid・空気でない・個別の関数)、どの向きの SU で見るか (全方向・下だけ・上だけ・取り付け先だけ)、その場で消えるか 1 gt の予約か、の 3 つである。込み入るもの (コーラス・二重の植物・苔のカーペット・つた・Multiface) だけ個別の関数にする。
 
 ```rust

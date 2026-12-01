@@ -102,7 +102,7 @@ entityInside の入口は tickedGameTime を書かず、待ちも減らさない
 | BlockEntity#setChanged | BlockEntity が覚えている状態が空気でない。プレイヤーがアイテムで BE を持つブロックを置いた時も、書き込みの後に 1 回呼ばれる (→ 04 §4.13 の手順 9) | その位置 | 26.3 BlockEntity#setChanged・BlockItem#updateBlockEntityComponents |
 | Level#setBlock のフラグ 1 | **新しい**状態がアナログ出力を持つ | 書いた位置 | 26.3 Level#setBlock |
 | 撤去フック (affectNeighborsAfterRemoval) | 種類が変わり、フラグ 1 かピストンの移動。Containers#updateNeighboursAfterDestroy などを呼ぶブロックだけ (§4.14) | 消えた位置 | 26.3 LevelChunk#setBlockState・Containers |
-| コマンドの後処理 | strict でない /setblock・/fill・/clone。種類が変われば撤去フックも呼び、新しい状態がアナログ出力を持てば CU | 書いた位置 | 26.3 ServerLevel#updateNeighboursOnBlockSet (→ 04 §4.11) |
+| コマンドの後処理 | strict でない /setblock・/fill・/clone。種類が変われば撤去フックも呼び、後始末の初めに読んだ状態がアナログ出力を持てば CU | 書いた位置 | 26.3 ServerLevel#updateNeighboursOnBlockSet (→ 04 §4.11) |
 | 個別の呼び出し | コマンドブロック・ディテクターレール・銅のゴーレムの像 (撤去フックの中)・きしむ心臓・エンダーアイ・額縁・ハチの巣 (プレイヤーが壊したとき) | 各位置 | §4.10 |
 
 CU の届け先 (北・東・南・西の順。直接か導体 1 個越しの comparator) は → 04 §4.8。
@@ -471,7 +471,7 @@ D が二重チェストなら、空きに置いたとき CU は「書いた半�
 1. ブロックの種類が変わり、古い状態が BlockEntity を持ち、新しい状態が「BlockEntity を保つ」と言わないとき (銅のチェスト同士は保つ。§4.12)、BlockEntity#preRemoveSideEffects を呼ぶ。コンテナ類は中身を落とす (シュルカーボックスは落とさない。ジュークボックスは円盤を出して NC と CU。書見台は本を落とす)。フラグ 256 (副作用なし) があれば呼ばない。そのあと BlockEntity を外す。
 2. 種類が変わり、フラグ 1 かピストンの移動 (フラグ 64) なら、撤去フック (affectNeighborsAfterRemoval) を呼ぶ。コンテナ類はここで CU を出す。新しい状態はもう置かれているので、読み手は新しいブロックの値 (空気なら 0) を読む。
 3. Level#setBlock がフラグ 1 で NC を出し、**新しい状態が**アナログ出力を持てば CU を出す。
-4. strict でない /setblock は、フラグ 2 + 256 で置いてから ServerLevel#updateNeighboursOnBlockSet を呼ぶ。中身は落とさないが、種類が変われば撤去フックを呼び、NC を出し、新しい状態がアナログ出力を持てば CU を出す。読み手から見える知らせは手順 2・3 と同じである (→ 04 §4.11)。
+4. strict でない /setblock は、フラグ 2 + 256 で置いてから ServerLevel#updateNeighboursOnBlockSet を呼ぶ。中身は落とさないが、種類が変われば撤去フックを呼び、NC を出し、後始末の初めに読んだ状態がアナログ出力を持てば CU を出す。読み手から見える知らせは手順 2・3 と同じである (→ 04 §4.11)。
 
 撤去フックで CU を出さないアナログ源 (§4.10 の「出さない」) が消えると、隣接するコンパレーターには NC だけが届く。**導体越しに読んでいるコンパレーターには何も届かない** [26.3 読解] [要実機]。
 

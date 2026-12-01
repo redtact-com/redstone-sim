@@ -146,9 +146,9 @@ Rust (WASM) で同じ挙動のエンジンを組むための土台にする。�
 | 06_redstone-wire.md | 6 | 16_fluids-falling-blocks.md | 14 |
 | 07_diodes.md | 11 | 17_entities-interplay.md | 20 |
 | 08_torch-observer-redstone-block.md | 14 | 18_determinism-java-semantics.md | 10 |
-| 09_manual-inputs.md | 25 | 19_version-diffs.md | 6 |
+| 09_manual-inputs.md | 26 | 19_version-diffs.md | 6 |
 
-- 合計は **211 件**である (docs/vanilla の 00〜19)。
+- 合計は **212 件**である (docs/vanilla の 00〜19)。09 の 1 件 (09 §4.2 の逆の手の処理) は、2026-12-01 に足した。
 - 関連資料の docs/research/18_ground-truth-oracle.md にも 7 件ある (同じ数え方)。docs/research/17_circuit-corpus.md は 0 件。
 - 多くの [要実機] には、確かめる回路がそのメモの §8 (付録では付録の検証案) にある。撮る順と採取の仕組みは docs/research/18 §6 にある。
 
@@ -196,7 +196,7 @@ CI の衛生テスト (tools/ip-hygiene.test.ts) が、Java の呼び出し文�
 
 ## 10. 残っている主な項目
 
-- [要実機] の 211 件 (§6)。26.3 で撮る採取の仕組みはまだ無い (docs/research/18 §6)。
+- [要実機] の 212 件 (§6)。26.3 で撮る採取の仕組みはまだ無い (docs/research/18 §6)。
 - 00 の O-1: かまど 3 種の LIT と醸造台の HAS_BOTTLE の書き込み (オブザーバーに見える) が、14 に無い。
 - 18 §4.6.4 の乱数の表に、レッドストーン鉱石が光るときに引く乱数の行が無い (09 付録 A.11)。
 - スイレンの葉がボートで壊れる経路 (LilyPadBlock の entityInside) は、どのメモにも無い (00 の LilyPadBlock の行)。
