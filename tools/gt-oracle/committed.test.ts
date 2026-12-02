@@ -10,6 +10,7 @@ import {
 } from './committed.js'
 import { buildPlan, definitionsDir, resolveDefinition, type Definition } from './gen-datapack.js'
 import { handDef, handResult } from './hand-sample.js'
+import { engineInputs } from './hand.js'
 import { repoRoot } from './provenance.js'
 import { fixtureText, resultToFixture, type OracleFixture, type OracleResult } from './to-fixture.js'
 import type { FixtureQueueEntry, FixtureQueueTick } from '../../packages/sim/src/fixture-driver.js'
@@ -613,12 +614,13 @@ describe('見張りの規則 (見本)', () => {
 
 // 通るはずの列。どれも 26.3 で撮った値か、撮った値に 1 件足した物
 describe('見張りの規則 (予約の列で、落としてはいけない物)', () => {
-  const region: Fixture['region'] = { from: [0, 0, 0], to: [2, 2, 2] }
-  const check = (o: Pick<Fixture, 'ticks' | 'blocks' | 'inputs' | 'expect' | 'queue' | 'orderTotal'>) => {
+  const box: Fixture['region'] = { from: [0, 0, 0], to: [2, 2, 2] }
+  /** region を省けば box。place と break を持つ物は、定義の入力 (撮る側の hand つき) を hands に渡す */
+  const check = (o: Pick<Fixture, 'ticks' | 'blocks' | 'inputs' | 'expect' | 'queue' | 'orderTotal'> & Partial<Pick<Fixture, 'region'>> & { hands?: Definition['inputs'] }) => {
     const { name, description, mcVersion, startGameTime, generated } = structuredClone(prio)
-    const { ticks, blocks, inputs, expect, queue, orderTotal } = o
+    const { ticks, blocks, inputs, expect, queue, orderTotal, region = box, hands = inputs } = o
     const fx: OracleFixture = { name, description, mcVersion, ticks, region, blocks, inputs, expect, queue, orderTotal, startGameTime, generated }
-    const def: Definition = { name, description, mcVersion, ticks, region, blocks, inputs }
+    const def: Definition = { name, description, mcVersion, ticks, region, blocks, inputs: hands }
     return checkFixture(name, fixtureText(fx), { version: '26.3', definition: () => def }).problems.map(p => `${p.rule}: ${p.message}`)
   }
   const at = (tick: number, ...entries: FixtureQueueEntry[]): FixtureQueueTick => ({ tick, entries })
@@ -711,14 +713,35 @@ describe('見張りの規則 (予約の列で、落としてはいけない物)'
     const queue = [0, 1, 2, 3].map(t => at(t, one([0, 1, 0], { block: 'redstone_lamp' }, 4 - t)))
     expect(check({ ticks: 4, blocks, inputs, expect: expected, queue, orderTotal: 1 })).toEqual([])
   })
+  // 置く・壊す (#460) の見本 2 つ。値は 26.3 で撮った物 (石の床の西の端に RB。リピーターとコンパレーターは西から受ける)
+  const repeater = (powered: boolean) => `repeater[delay=1,facing=west,locked=false,powered=${powered}]`
+  const comparator = (powered: boolean) => `comparator[facing=west,mode=compare,powered=${powered}]`
+  const place = (x: number, block: string, item: string) => ({ tick: 1, pos: [x, 1, 0], action: 'place', block, hand: { on: [x, 0, 0], face: 'up', item, yaw: 270 } })
+  const handsOf = (inputs: Definition['inputs']) => ({ hands: inputs, inputs: engineInputs(inputs) })
+  const floor = (n: number): Fixture['blocks'] => [...Array.from({ length: n }, (_, x) => ({ pos: [x, 0, 0] as [number, number, number], block: 'stone' })), { pos: [0, 1, 0], block: 'redstone_block' }]
   it('同じ tick に置いて壊した素子の予約は、境目の盤面に 1 度も無くても、入力にあれば落とさない', () => {
-    const blocks: Fixture['blocks'] = [{ pos: [0, 0, 0], block: 'stone' }]
-    const inputs = [
-      { tick: 2, pos: [0, 1, 0], action: 'setblock', block: 'minecraft:repeater[delay=1,facing=west]' }, { tick: 2, pos: [0, 1, 0], action: 'setblock', block: 'air' },
-    ] as Fixture['inputs']
-    const queue = [2, 3].map(t => at(t, { ...one([0, 1, 0], { block: 'repeater' }, 4 - t), priority: -1 }))
-    expect(check({ ticks: 4, blocks, inputs, expect: [], queue, orderTotal: 1 })).toEqual([])
-    expect(check({ ticks: 4, blocks, inputs: [], expect: [], queue, orderTotal: 1 })).toContain('queueBoard: tick 2: 0,1,0 の block repeater の予約があるのに、そこに repeater があったことが無い')
+    // 置いた直後の 1 gt の予約 (優先度 0・残り 1) だけが残り、tick 2 に空気のマスで走る
+    const inputs = [place(1, repeater(false), 'repeater'), { tick: 1, pos: [1, 1, 0], action: 'break' }] as Definition['inputs']
+    const o = { ticks: 4, region: { from: [0, 0, 0], to: [2, 1, 0] } as Fixture['region'], blocks: floor(3), expect: [], queue: [at(1, one([1, 1, 0], { block: 'repeater' }, 1))], orderTotal: 1 }
+    expect(check({ ...o, ...handsOf(inputs) })).toEqual([])
+    expect(check({ ...o, inputs: [] })).toContain('queueBoard: tick 1: 1,1,0 の block repeater の予約があるのに、そこに repeater があったことが無い')
+  })
+  it('置いた直後の 1 gt (リピーターの優先度 0)。並べて置いたコンパレーターは、リピーターが点いてから積む', () => {
+    const inputs = [place(1, repeater(false), 'repeater'), place(2, comparator(false), 'comparator')] as Definition['inputs']
+    const expected = [
+      { tick: 1, changes: [{ pos: [1, 1, 0], block: repeater(false) }, { pos: [2, 1, 0], block: comparator(false) }] },
+      { tick: 2, changes: [{ pos: [1, 1, 0], block: repeater(true) }] },
+      { tick: 4, changes: [{ pos: [2, 1, 0], block: comparator(true) }] },
+    ] as Fixture['expect']
+    // 番号 1 は列に出ない (orderTotal にだけ出る)
+    const queue = [at(1, one([1, 1, 0], { block: 'repeater' }, 1)), at(2, one([2, 1, 0], { block: 'comparator' }, 2, 2)), at(3, one([2, 1, 0], { block: 'comparator' }, 1, 2))]
+    const o = { ticks: 5, region: { from: [0, 0, 0], to: [3, 1, 0] } as Fixture['region'], blocks: floor(4), ...handsOf(inputs), expect: expected, queue, orderTotal: 3 }
+    expect(check(o)).toEqual([])
+    const repeaterAt = (e: Partial<FixtureQueueEntry>) => check({ ...o, queue: [at(1, { ...queue[0].entries[0], ...e }), ...queue.slice(1)] })
+    // 置いた直後の予約は残り 1。残り 2 は通常の予約 (この盤面では優先度 -1) なので、0 なら落ちる
+    expect(repeaterAt({ delay: 2 })).toContain('queueBoard: tick 1: 1,1,0 の block repeater が優先度 0 で残り 2 (リピーターの 0 は残り 1 の時だけ)')
+    // 新しく積まれたコンパレーターは、前のマス (空気) と点灯から優先度 0
+    expect(check({ ...o, queue: [queue[0], ...queue.slice(1).map(t => at(t.tick, { ...t.entries[0], priority: -1 }))] })).toEqual(['queueBoard: tick 2: 2,1,0 の block comparator の優先度が -1 (盤面からは 0 のはず)'])
   })
   it('その tick に現れた素子 (ピストンで運ばれたオブザーバーほか) の予約は落とさない', () => {
     const blocks: Fixture['blocks'] = [{ pos: [0, 0, 0], block: 'stone' }]
