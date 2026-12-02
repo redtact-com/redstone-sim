@@ -28,6 +28,17 @@ const lamp = resolveDefinition('lamp-off-delay')
  * 定義の出どころは #449 のコメント
  */
 const ONLY_26_3 = [
+  'hand-block-then-repeater',
+  'hand-break-lamp-source',
+  'hand-break-restore',
+  'hand-lamp-off-first-wins',
+  'hand-look-sneak',
+  'hand-order-lamp-first',
+  'hand-order-repeater-first',
+  'hand-place-order-a',
+  'hand-place-order-b',
+  'hand-repeater-ring',
+  'hand-repeater-then-block',
   'priority-face-to-face',
   'priority-off-vs-self-off',
   'priority-on-vs-button',
