@@ -73,7 +73,7 @@ Java 版 26.3 の実機で撮った fixture の置き場です。採取系は to
 | hand-break-lamp-source.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) e4eadb3ff7f5 |
 | hand-break-restore.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 61c49149ada0 |
 | hand-lamp-off-first-wins.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) ae53e770bd42 |
-| hand-look-sneak.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 6e34d8c5229d |
+| hand-look-sneak.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) fd4cea23deed |
 | hand-order-lamp-first.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 137eb795d0aa |
 | hand-order-repeater-first.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 5580daca88de |
 | hand-place-order-a.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 08f1a92fa55c |
