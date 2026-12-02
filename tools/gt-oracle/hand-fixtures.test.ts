@@ -104,7 +104,7 @@ describe('手で組む 11 本 (conformance/26.3 の hand-*)', () => {
     expect(cell(name, '6,1,6').every(s => s === 'air')).toBe(true)
   })
 
-  it('しゃがみ・断り・向き: 断られた 2 手は fixture に無く、壁付きと天井付きのレバーが置け、天井付きを使うと下のダストが 15', () => {
+  it('しゃがみ・断り・向き: 断られた 2 手は fixture に無く、壁付きと天井付きのレバーが置け、天井付きを使うと下のダストが 15・支えの上のランプが点く (壁付きの支えの上のランプは消えたまま)', () => {
     const name = 'hand-look-sneak'
     const def = resolveDefinition(name).def
     const refused = def.inputs.filter(i => i.action === 'place' && (i.hand as PlaceHand).result === 'Fail')
@@ -117,6 +117,8 @@ describe('手で組む 11 本 (conformance/26.3 の hand-*)', () => {
       [2, 'redstone_wire[east=side,north=side,power=0,south=side,west=side]'],
       [4, 'redstone_wire[east=side,north=side,power=15,south=side,west=side]'],
     ])
+    expect(changes(cell(name, '1,4,3'))).toEqual([[3, 'redstone_lamp[lit=false]'], [4, 'redstone_lamp[lit=true]']])
+    expect(cell(name, '3,3,2').slice(3).every(s => s === 'redstone_lamp[lit=false]')).toBe(true)
   })
 
   it('入力の列 (tick・action・座標・置いた名前) は方針 §7 のとおり。置く順・全部 tick 0・空気を壊す t15 の手も、ここで見る', () => {
@@ -125,7 +127,7 @@ describe('手で組む 11 本 (conformance/26.3 の hand-*)', () => {
       'hand-break-lamp-source': ['0 place 2,1,3 redstone_block', '0 place 3,1,3 redstone_lamp', '0 break 2,1,3'],
       'hand-break-restore': ['0 place 2,1,1 stone', '0 place 3,1,1 redstone_lamp', '0 place 1,1,1 lever', '0 place 3,1,3 stone', '0 place 4,1,3 redstone_lamp', '0 place 1,1,3 lever', '0 place 2,1,3 redstone_wire', '0 place 3,1,5 stone', '0 place 4,1,5 redstone_lamp', '0 place 1,1,5 redstone_block', '0 place 2,1,5 repeater', '1 use 1,1,1', '1 use 1,1,3', '3 break 1,1,1', '3 break 2,1,3', '3 break 2,1,5', '9 place 1,1,1 lever', '9 place 2,1,3 redstone_wire', '9 place 2,1,5 repeater', '12 break 4,1,3', '13 place 4,1,3 redstone_lamp', '15 break 6,1,6', '15 break 3,1,1', '16 place 3,1,1 redstone_lamp', '18 use 1,1,3', '19 break 4,1,3', '20 place 4,1,3 redstone_lamp', '20 use 1,1,3', '21 use 1,1,3'],
       'hand-lamp-off-first-wins': ['0 place 3,1,3 redstone_lamp', '0 place 2,1,3 redstone_block', '2 break 2,1,3', '3 place 2,1,3 redstone_block', '5 break 2,1,3', '8 place 2,1,3 redstone_block', '10 break 2,1,3', '11 place 2,1,3 redstone_block', '16 break 2,1,3'],
-      'hand-look-sneak': ['0 place 3,1,3 redstone_wire', '1 place 3,1,2 stone', '1 place 3,2,2 stone', '1 place 3,1,4 stone', '1 place 3,2,4 stone', '1 place 3,2,3 lever', '2 place 1,1,3 redstone_wire', '2 place 1,1,2 stone', '2 place 1,2,2 stone', '2 place 1,3,2 stone', '2 place 1,3,3 stone', '2 place 1,2,3 lever', '3 place 3,3,2 redstone_lamp', '4 use 1,2,3'],
+      'hand-look-sneak': ['0 place 3,1,3 redstone_wire', '1 place 3,1,2 stone', '1 place 3,2,2 stone', '1 place 3,1,4 stone', '1 place 3,2,4 stone', '1 place 3,2,3 lever', '2 place 1,1,3 redstone_wire', '2 place 1,1,2 stone', '2 place 1,2,2 stone', '2 place 1,3,2 stone', '2 place 1,3,3 stone', '2 place 1,2,3 lever', '3 place 3,3,2 redstone_lamp', '3 place 1,4,3 redstone_lamp', '4 use 1,2,3'],
       'hand-order-lamp-first': ['0 place 3,1,2 redstone_block', '0 place 3,1,3 redstone_wire', '0 place 3,1,4 redstone_lamp', '0 place 4,1,3 repeater'],
       'hand-order-repeater-first': ['0 place 3,1,2 redstone_block', '0 place 3,1,3 redstone_wire', '0 place 4,1,3 repeater', '0 place 3,1,4 redstone_lamp'],
       'hand-place-order-a': ['0 place 1,1,3 lever', '1 place 2,1,3 redstone_wire', '2 place 3,1,3 redstone_wire', '3 place 3,1,2 redstone_wire', '4 place 4,1,3 redstone_lamp', '5 place 3,1,1 redstone_lamp'],
