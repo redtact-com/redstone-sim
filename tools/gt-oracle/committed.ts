@@ -18,7 +18,8 @@ import { buildExpect, fixtureBlocks, normalizeState } from '../mc-harness/runner
 import { diffFixtureAgainstSim, type Fixture } from '../../packages/sim/test/fixture-runner.js'
 import type { FixtureQueueEntry } from '../../packages/sim/src/fixture-driver.js'
 import { baselineMismatch, diffAgainstBaseline, rawBoards, type DiffRow } from './compare.js'
-import { resolveDefinition, SUPPORTED_ACTIONS, unsupported, type Definition } from './gen-datapack.js'
+import { COMMAND_ACTIONS, resolveDefinition, SUPPORTED_ACTIONS, unsupported, type Definition } from './gen-datapack.js'
+import { engineInputs, localOnly, outOfSim } from './hand.js'
 import { git } from './provenance.js'
 import { byFiring, chainIssues, columnIssues, fixtureText, queueKey } from './to-fixture.js'
 
@@ -40,9 +41,10 @@ export const RULES = {
   region: '座標が範囲の中で、blocks に重なりが無い',
   expect: 'expect の tick が昇順で 0〜ticks。変化は座標の順で、どれも本当に変わっている',
   rebuild: 'expect を盤面に広げて作り直しても、同じ expect になる',
-  inputs: '入力は撮れる種類で、tick が 0〜ticks。定義も撮れる物 (レバーの setblock・trustAuthored ほかが無い)',
-  inputOrder: '同じ tick では、コマンド (setblock ほか) を use より先に書く',
-  definition: '定義と、name・description・ticks・region・blocks・inputs が同じ',
+  inputs: '入力は撮れる種類で、tick が 0〜ticks。定義も撮れる物で (レバーの setblock・trustAuthored ほかが無い)、手元だけの物 (any・survival ほか) でない',
+  inputOrder: '同じ tick では、コマンド (setblock ほか) を use・place・break より先に書く',
+  placed: 'その tick の最後の入力が place なら、その tick の盤面のそのマスが block と同じ',
+  definition: '定義と、name・description・ticks・region・blocks が同じで、inputs は定義から写した形 (撮る側の欄と断られた place を除いた物) と同じ',
   verbatim: 'description に Java の字面が無い',
   tableFormat: '仕分けの表の形 (6 列・重なりなし・群が書いてある)',
   tableNames: '仕分けの表の 1 列目と、置いてあるファイルの顔ぶれが同じ',
@@ -50,7 +52,7 @@ export const RULES = {
   diff: '「1.21.1 との差」が、数え直した数と同じ (差があれば最初の tick と座標と、差の列の印も)',
   judge: '判定が差と合う。採取系 (26.3 の側) の物は、直して撮り直すまで置かない',
   reason: '理由の欄 (版差は docs/vanilla の節、採取系と不明は issue、相手なしは定義の出どころ)',
-  sim: 'TS の sim に当てるのは「相手なし」の行だけで、結果が欄と同じ (違えば、違うマスの数・最初の tick と座標・違いの列の印も数え直す)',
+  sim: 'TS の sim に当てるのは「相手なし」の行だけで、結果が欄と同じ (違えば、違うマスの数・最初の tick と座標・違いの列の印も数え直す)。置く・壊すを持つ行は当てずに「対象外」と書き、定義と中身の要約を数え直す',
   tracked: '追跡しているのは決めた場所のファイルだけ (jar・class・ゲームのデータが無い)',
 } as const
 
@@ -140,15 +142,36 @@ export function simCell(rows: readonly DiffRow[]): string {
   return rows.length === 0 ? '一致' : `違う ${countCell(rows)}`
 }
 
+/** 「比べる」欄だけにする。撮るたびに変わる欄 (日時・開始の gameTime) と、採取系を変えた時だけ変わる commit を除く */
+export function comparable(fx: Fixture): Record<string, unknown> {
+  const { startGameTime: _s, generated, ...rest } = fx
+  const { at: _a, oracle, ...g } = generated ?? { at: '', mc: '', carpet: '' }
+  const { commit: _c, ...o } = oracle ?? { commit: '' }
+  return { ...rest, generated: { ...g, oracle: o } }
+}
+
+/**
+ * 置く・壊すを持つ行の「TS の sim」の欄に書く字。sim に当てられないので、expect と定義の hand を見張る物が無い。
+ * 代わりに、定義と「比べる」欄の要約を持ち、片方だけを書き換えたら表と合わなくなるようにする。
+ * description は除く (入れると、--sync-text のたびに表が変わる)
+ */
+export function outOfSimCell(def: Definition, fx: Fixture): string {
+  const { description: _d, ...shot } = def
+  const { description: _f, ...placed } = comparable(fx)
+  const digest = createHash('sha256').update(JSON.stringify([shot, placed])).digest('hex').slice(0, 12)
+  return `対象外 (place・break) ${digest}`
+}
+
 /** 下書きの群の欄。人が書き直す */
 const DRAFT_GROUP = '(群)'
 
 /** 置く道具が出す行の下書き。群と理由は人が書く */
-export function draftRow(name: string, fixture: Fixture, baseline: Fixture | null): string {
-  const diffs = baseline ? diffAgainstBaseline(baseline, fixture) : simDiffs(fixture)
+export function draftRow(name: string, fixture: Fixture, baseline: Fixture | null, def: Definition | null): string {
+  const out = !baseline && def !== null && outOfSim(def.inputs)
+  const diffs = baseline ? diffAgainstBaseline(baseline, fixture) : out ? [] : simDiffs(fixture)
   const cells = baseline
     ? [diffCell(diffs), diffs.length === 0 ? '同じ' : '(判定)', diffs.length === 0 ? '—' : '(理由)', '—']
-    : ['—', '相手なし', '(定義の出どころ #番号)', simCell(diffs) + (diffs.length === 0 ? '' : ': (理由)')]
+    : ['—', '相手なし', '(定義の出どころ #番号)', out ? outOfSimCell(def, fixture) : simCell(diffs) + (diffs.length === 0 ? '' : ': (理由)')]
   return `| ${name}.json | ${DRAFT_GROUP} | ${cells.join(' | ')} |`
 }
 
@@ -276,6 +299,7 @@ export function checkFixture(
     seen.add(p)
   }
   for (const i of fx.inputs) if (!inside(i.pos)) bad('region', `inputs の ${i.pos.join(',')} が範囲の外`)
+  for (const i of fx.inputs) if (i.action === 'place') state(i.block!, `tick ${i.tick} の place ${i.pos.join(',')}`, false)
 
   // expect
   let last = -1
@@ -300,6 +324,11 @@ export function checkFixture(
     }
     const ticks = boards.slice(1).map((b, t) => ({ tick: t, blocks: Object.fromEntries(b) }))
     if (!same(buildExpect(fx.blocks, ticks, fx.ticks), fx.expect)) bad('rebuild', '盤面に広げて作り直すと、expect が変わる')
+    // 盤面は入力の直後に撮る。最後の入力より前の place は、後の入力で変わりうるので見ない
+    for (const [t, i] of new Map(fx.inputs.map(i => [i.tick, i]))) {
+      const got = boards[t + 1]?.get(i.pos.join(',')) ?? 'air'
+      if (i.action === 'place' && got !== i.block) bad('placed', `tick ${t} の ${i.pos.join(',')} の盤面は ${got}、place の block は ${i.block}`)
+    }
   }
 
   // 予約の列
@@ -334,10 +363,10 @@ export function checkFixture(
   for (const i of fx.inputs) {
     if (!SUPPORTED_ACTIONS.has(i.action)) bad('inputs', `tick ${i.tick} の action ${i.action} は撮れない`)
     if (!isInt(i.tick, 0) || i.tick > fx.ticks) bad('inputs', `tick ${i.tick} の入力が ticks (${fx.ticks}) の外`)
-    if (i.action === 'use') used.add(i.tick)
+    if (!COMMAND_ACTIONS.has(i.action)) used.add(i.tick)
     else if (used.has(i.tick)) commandAfterUse.add(i.tick)
   }
-  for (const t of commandAfterUse) bad('inputOrder', `tick ${t} で、コマンドが use の後にある`)
+  for (const t of commandAfterUse) bad('inputOrder', `tick ${t} で、コマンドが use・place・break の後にある`)
 
   // 定義
   const def = ctx.definition(name)
@@ -345,7 +374,7 @@ export function checkFixture(
     bad('definition', '定義が無い (tools/gt-oracle/definitions か tools/mc-harness/fixtures)')
   } else {
     for (const k of definitionMismatch(def, fx)) bad('definition', `${k} が定義と違う`)
-    for (const u of unsupported(def)) bad('inputs', u)
+    for (const u of [...unsupported(def), ...localOnly(def.inputs)]) bad('inputs', u)
   }
   for (const p of VERBATIM) if (p.re.test(fx.description ?? '')) bad('verbatim', p.name)
   // 読めない blockstate があれば盤面に広げられないので、表とは照らさない (もう落ちている)
@@ -484,7 +513,8 @@ function queueNameProblems(ctx: CommittedContext): Problem[] {
 /** 定義と違う欄の名前 */
 export function definitionMismatch(def: Definition, fx: Fixture): string[] {
   const out: string[] = []
-  for (const k of ['name', 'description', 'ticks', 'region', 'inputs'] as const) if (!same(def[k], fx[k])) out.push(k)
+  for (const k of ['name', 'description', 'ticks', 'region'] as const) if (!same(def[k], fx[k])) out.push(k)
+  if (!same(engineInputs(def.inputs), fx.inputs)) out.push('inputs')
   if (!same(fixtureBlocks(def.blocks), fx.blocks)) out.push('blocks')
   return out
 }
@@ -523,10 +553,11 @@ function shapeProblems(root: Json): string[] {
   }
   for (const i of list(root.inputs, 'inputs')) {
     if (!isObject(i)) { out.push('inputs の項目がオブジェクトでない'); continue }
-    const more = i.action === 'setblock' ? ['block'] : i.action === 'item' ? ['item', 'count', 'slot'] : []
+    const more = i.action === 'setblock' || i.action === 'place' ? ['block'] : i.action === 'item' ? ['item', 'count', 'slot'] : []
     if (keys(i, ['tick', 'pos', 'action', ...more], 'inputs の項目') && (!isPos(i.pos) || typeof i.tick !== 'number' || typeof i.action !== 'string')) {
       out.push('inputs の項目の型が違う')
     }
+    if (i.action === 'place' && typeof i.block !== 'string') out.push('place の block が文字列でない')
   }
   for (const e of list(root.expect, 'expect')) {
     if (!keys(e, ['tick', 'changes'], 'expect の項目')) continue
@@ -599,7 +630,7 @@ export function checkCommitted(ctx: CommittedContext): Problem[] {
 
   for (const row of table.rows) {
     const fx = fixtures.get(row.file.replace(/\.json$/, ''))
-    if (fx) problems.push(...checkRow(row, fx, ctx.baseline(fx.name)))
+    if (fx) problems.push(...checkRow(row, fx, ctx.baseline(fx.name), ctx.definition(fx.name)))
   }
   problems.push(...queueNameProblems(ctx))
   problems.push(...checkTracked(ctx.tracked, ctx.version, rowFiles))
@@ -617,7 +648,7 @@ const ISSUE = /#\d+/
 const MEMO = /docs\/vanilla\/|\bV\d{2} (§|付録)/
 
 /** 表の 1 行を、fixture と 1.21.1 の生成済みから数え直して照らす */
-export function checkRow(row: TableRow, fx: Fixture, baseline: Fixture | null): Problem[] {
+export function checkRow(row: TableRow, fx: Fixture, baseline: Fixture | null, def: Definition | null): Problem[] {
   const problems: Problem[] = []
   const bad = (rule: Rule, message: string) => { problems.push({ rule, at: row.file, message }) }
   const reason = (ok: boolean, what: string) => { if (!ok) bad('reason', `${row.judge} の理由には ${what} を書く: ${row.reason}`) }
@@ -629,6 +660,11 @@ export function checkRow(row: TableRow, fx: Fixture, baseline: Fixture | null): 
     if (row.judge !== '相手なし') bad('baseline', `1.21.1 の生成済みが無いのに、判定が ${row.judge}`)
     if (row.diff !== '—') bad('diff', `1.21.1 の生成済みが無いのに、差が ${row.diff}`)
     reason(ISSUE.test(row.reason), '定義の出どころの issue (#番号)')
+    if (def && outOfSim(def.inputs)) {
+      const cell = outOfSimCell(def, fx)
+      if (row.sim !== cell) bad('sim', `表は ${row.sim}、数え直すと ${cell}`)
+      return problems
+    }
     const diffs = simDiffs(fx)
     const want = simCell(diffs)
     const [, got, why] = /^(違う \d+ \(最初は [^()]*\)): (.+)$/.exec(row.sim) ?? ['', row.sim, '']

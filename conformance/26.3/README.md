@@ -5,10 +5,14 @@ Java 版 26.3 の実機で撮った fixture の置き場です。採取系は to
 
 ## 読む人へ
 
-- 形式は 1.21.1 の fixture と同じで、`startGameTime` と `generated.oracle` が多い。予約の列を撮った物だけは、`queue` と `orderTotal` も持つ (下の「予約の列」)。
+- 形式は 1.21.1 の fixture と同じで、`startGameTime` と `generated.oracle` と、入力の `place`・`break` だけが多い。予約の列を撮った物だけは、`queue` と `orderTotal` も持つ (下の「予約の列」)。
   - `startGameTime`: 0 以上の整数。tick t (t ≧ 0) の gameTime は `startGameTime + t` で、tick -1 は tick 0 と同じ
   - `generated.oracle.commit`: 採取系の commit (develop の 40 桁)。採取系の範囲は tools/gt-oracle/provenance.ts の CAPTURE_PATHS
-- **同じ tick の入力は、`inputs` の並びのまま続けて入れた**。同じ tick では、コマンド (setblock・item・summon・kill) を use より先に書いてある。
+- **同じ tick の入力は、`inputs` の並びのまま続けて入れた**。同じ tick では、コマンド (setblock・item・summon・kill) を use・place・break より先に書いてある。
+- `place` と `break` は、プレイヤーの設置と破壊 (docs/vanilla の 04 §4.13・§4.14。#458)。
+  - `{tick, pos, action: "place", block}`: pos は置いた先のマス、block は、置いた入力から戻った直後に読み直した状態 (26.3 の記録)。どれも「置けた手」で、断られた手は書いていない。**block も expect と同じく、エンジンに合わせて書き換えない**。
+  - `{tick, pos, action: "break"}`: クリエイティブの偽プレイヤーで壊した記録。
+  - 撮る側の欄 (押すマス・面・当たりの点・持ち物・向き・しゃがみと、照らした期待) は、定義 (tools/gt-oracle/definitions) の `hand` にある。
 - tick の規約は tools/mc-harness/README.md と同じ (state[t] は tick t の全相の後、tick t の入力の直後)。比べているのは、tick の境目の盤面と、持つ物は予約の列だけで、tick の中の順 (ブロックイベント・近隣更新) は見ていない (R18 の O5)。
 - `description` は定義の文のままで、sim やハーネスについての文は古いことがある。`skipUntil`・`skipReason` は写していない (1.21.1 の TS の事情なので)。
 - docs (読む用の Web) からはまだ引けない。`[実機 26.3: 名前]` の印は、今の生成器では 1.21.1 の置き場を引く。
@@ -66,6 +70,7 @@ Java 版 26.3 の実機で撮った fixture の置き場です。採取系は to
 - 1 行が 1 本。足し方と撮り方は tools/gt-oracle/README.md「撮ってコミットする手順」。
 - 群は docs/vanilla の V19 §6.6 の群 (A1 ほか)。相手の無い物は、優先度など見張る物の名前。
 - 「1.21.1 との差」は tick ごとのマスの数で、差があれば最初の tick と座標と、差の列の印も書く。「TS の sim」は「相手なし」の行だけに当て、合わなければ「違う 10 (最初は tick 0 の 0,1,0・印 8138137c): 理由 (issue か docs/vanilla の節)」のように、違うマスの数 (材質は畳む)・最初の tick と座標・違いの列の印・理由を書く (TS は曲げない)。印は違い (tick・座標・左右の字) の列のハッシュで、置く道具が出す下書きの字を写す。どちらの欄も試験 (tools/gt-oracle/committed.test.ts) が数え直す。
+- 置く・壊すを持つ行 (置けた place か、空気でない物を壊す break) は、TS の sim に当てず、「TS の sim」に「対象外 (place・break) a23a619ae6cf」のように書く (sim は置く・壊すを持たない)。12 桁は、定義 (撮る側の欄を含む) と、fixture の「比べる」欄から、どちらも description を除いた物の sha256 の先頭で、置く道具が出す下書きの字を写す。片方だけを書き換えると合わなくなる。**要約まで書き直した誤りは、ファイルだけでは気づけない。撮り直しの `--check` と、写した先のエンジンの毎 tick の一致で見る。**
 
 | fixture | 群 | 1.21.1 との差 | 判定 | 理由 | TS の sim |
 |---|---|---|---|---|---|

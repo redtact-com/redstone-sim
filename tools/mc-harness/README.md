@@ -104,6 +104,9 @@ docs/research/04 §2.2-8 の「freeze 中の `__on_tick` 発火有無」を実�
 | `summon` | `/summon minecart` で `pos` にマインカートを出す (#146) | **次の tick** で `activateBlock` |
 | `kill` | `/kill @e[type=minecart,...,distance=..2]` で近傍のカートを消す | no-op (auto-off が予約済み) |
 
+`place`・`break` (プレイヤーの設置と破壊) は 26.3 のオラクルだけにある。形は conformance/26.3/README.md (#458)。
+このハーネスの定義と captures には書かない (generate.ts は止まるが、capture.ts の入力は黙って飛ばす)。
+
 `summon` / `kill` は detector_rail の ground truth を採るために追加した。**sim にエンティティは
 持ち込まない** (13 §2 エンティティ境界原則) ので、ハーネス側だけの拡張という線引きになっている。
 

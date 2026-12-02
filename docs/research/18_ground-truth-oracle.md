@@ -329,6 +329,8 @@ Nucleation は保護されたメソッドをリフレクションで呼んで 1 
 | action | (c) での入口 | 今のハーネスとの違い |
 |---|---|---|
 | use | 偽の ServerPlayer を作り、当たりの位置と面を明示して ServerPlayerGameMode#useItemOn を呼ぶ。パケット処理 (ServerGamePacketListenerImpl#handleUseItemOn) が範囲の確認の後に呼ぶのと同じメソッドである | 視線の計算が無い。狙点・遮蔽・落下・spawn の失敗が消える。GameTestHelper#pressButton と #pullLever は通常の使用の確認を飛ばすので使わない |
+| place (#458) | use と同じ入口を、ブロックのアイテムを持たせた別の偽プレイヤー (サバイバル) から呼ぶ。押すマス・面・当たりの点・持ち物・向き・しゃがみは定義の hand から取り、置いた先のマスと、戻った直後に読み直した状態を記録する (V04 §4.13・§8) | 今のハーネスには無い。GameTestHelper の置く手助けは経路が違うので使わない |
+| break (#458) | 偽プレイヤー (既定はクリエイティブ) から、ServerPlayerGameMode の破壊の入口を直に呼ぶ (V04 §4.14)。壊す前の状態を記録して、定義の期待と照らす | 今のハーネスには無い |
 | setblock・summon・kill・item・tp | vanilla のコマンド文字列を、プロセス内のコマンドの入口 (Commands#performPrefixedCommand) で実行する | rcon と同じコマンドの処理を通る。待ち時間が無い |
 | lectern | 書見台の BlockEntity からメニューを作り、ページ指定のボタン (100 + ページ) を押す (LecternMenu#clickMenuButton) | 本物のページめくりの経路を通る (ページを変えて LecternBlock#signalPageChange)。今は /data modify + update の近似 |
 | container | item に写す (/item replace と同じ) | 同じ |
@@ -434,6 +436,7 @@ Nucleation は保護されたメソッドをリフレクションで呼んで 1 
 | skipUntil・skipReason | 定義と生成済みで同じ | 写さない | 1.21.1 の TS の事情なので (#449) |
 
 - region は今、観測範囲であると同時に掃除の範囲である (README「掃除と残骸」)。(c) では掃除をキューごと確実に行うので、範囲の外の残骸の問題 (#157・#240) は起きない。
+- 置く・壊すの inputs は、定義から撮る側の欄 (hand) と断られた place を除いた物で、place は置いた先のマスと読み直した状態、break は位置だけを持つ (#458)。
 - 同じ tick の入力は、inputs の並びのまま続けて入れる。採取系の commit は、採取系のファイルを develop で最後に変えた 40 桁で、撮る最初に 1 回だけ決める (#449)。
 
 ### 7.2 追加する任意の欄 (案)

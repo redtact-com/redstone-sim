@@ -33,6 +33,7 @@ export const CAPTURE_PATHS = [
   'tools/gt-oracle/fetch-jar.ts',
   'tools/gt-oracle/gen-datapack.ts',
   'tools/gt-oracle/to-fixture.ts',
+  'tools/gt-oracle/hand.ts',
   'tools/mc-harness/runner/generate.ts',
   'packages/sim/src/mcstate.ts',
   'packages/sim/src/blocks/blockNames.ts',
@@ -120,6 +121,8 @@ export interface DecideOptions {
   image: string
   /** run.sh の既定のイメージ (digest つき) */
   defaultImage: string
+  /** 定義を --dir のフォルダから撮った */
+  dir?: string
   at?: string
 }
 
@@ -147,6 +150,7 @@ export function decideProvenance(root: string, o: DecideOptions): Provenance {
   else if (dirty.length > 0) problems.push(`未コミットの変更がある: ${dirty.slice(0, 8).join(' / ')}${dirty.length > 8 ? ` ほか ${dirty.length - 8} 件` : ''}`)
   if (!simResolvesHere(root)) problems.push('@redstone/sim が、この checkout の packages/sim に解決されない (npm ci し直す)')
   if (o.image !== o.defaultImage) problems.push(`Java のイメージを替えている: ${o.image}`)
+  if (o.dir !== undefined) problems.push('--dir で撮った (定義がリポの物でない)')
   if (!KNOWN_SERVER_SHA1[o.mc]) problems.push(`${o.mc} の server.jar の sha1 を、fetch-jar.ts が持っていない`)
 
   return { mc: o.mc, at: o.at ?? new Date().toISOString(), commit, head, captureHash: captureHash(root), image: o.image, problems }
@@ -187,14 +191,17 @@ function main(): void {
     return v
   }
   if (mode === 'decide') {
-    const p = decideProvenance(repoRoot, { mc: opt('--version'), image: opt('--image'), defaultImage: opt('--default-image') })
+    const p = decideProvenance(repoRoot, {
+      mc: opt('--version'), image: opt('--image'), defaultImage: opt('--default-image'),
+      ...(rest.includes('--dir') ? { dir: opt('--dir') } : {}),
+    })
     writeFileSync(opt('--out'), JSON.stringify(p, null, 2) + '\n')
     console.log(`==> 採取系の commit ${p.commit ?? '(決められない)'}`)
     for (const x of p.problems) console.log(`    この run は conformance に置けない: ${x}`)
   } else if (mode === 'stamp') {
     stampRun(JSON.parse(readFileSync(opt('--from'), 'utf-8')) as Provenance, opt('--run'))
   } else {
-    throw new Error('使い方: npx tsx tools/gt-oracle/provenance.ts decide --version <版> --image <イメージ> --default-image <イメージ> --out <ファイル> | stamp --from <ファイル> --run <作業フォルダ>')
+    throw new Error('使い方: npx tsx tools/gt-oracle/provenance.ts decide --version <版> --image <イメージ> --default-image <イメージ> [--dir <フォルダ>] --out <ファイル> | stamp --from <ファイル> --run <作業フォルダ>')
   }
 }
 

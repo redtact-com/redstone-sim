@@ -14,6 +14,8 @@
 //   - generated.carpet は "none"。generated.oracle に採取系の名前と採取系の commit を書く。
 //     commit と日時は run.sh が最初に決めた物 (provenance.json) を読むだけで、ここでは決めない
 //   - startGameTime (R18 §7.2) に、tick -1 を撮った時点の gameTime を書く。tick -1 と tick 0 は同じ gameTime で撮る
+//   - 置く・壊す (place・break) は、撮った記録と定義の期待を照らしてから、撮る側の欄 hand を外して写す (hand.ts)。
+//     断られた place は書かない
 //   - skipUntil・skipReason は写さない。1.21.1 の TS の事情で、26.3 の正解に関係が無い
 // 予約の列 (R18 §7.2 の queue。読み方は conformance/26.3/README.md):
 //   - ここが書く物は、いつも queue と orderTotal を持つ (conformance に持たせるかは、置く道具が一覧の名前で決める)。
@@ -30,6 +32,7 @@ import {
 import type { Fixture } from '../../packages/sim/test/fixture-runner.js'
 import type { FixtureQueueEntry, FixtureQueueTick } from '../../packages/sim/src/fixture-driver.js'
 import type { Plan, PlanFixture } from './gen-datapack.js'
+import { engineInputs, inputMismatch } from './hand.js'
 import { commitLabel, readProvenance } from './provenance.js'
 
 /** Driver.java が書く 1 tick 分 */
@@ -273,6 +276,8 @@ export function resultToFixture(
   const expect = buildExpect(def.blocks, ticks, def.ticks)
   const unknown = Object.keys(def).filter(k => !DEFINITION_KEYS.has(k))
   if (unknown.length > 0) throw new Error(`${def.name}: 定義に知らない欄がある: ${unknown.join('・')}`)
+  const wrong = inputMismatch(def.inputs, result.inputs)
+  if (wrong.length > 0) throw new Error(`${def.name}: 置く・壊すの記録が、定義の期待と違う:\n  ${wrong.join('\n  ')}`)
   const fixture: OracleFixture = {
     name: def.name,
     description: def.description,
@@ -280,7 +285,7 @@ export function resultToFixture(
     ticks: def.ticks,
     region: def.region,
     blocks: fixtureBlocks(def.blocks),
-    inputs: def.inputs,
+    inputs: engineInputs(def.inputs, result.inputs),
     expect,
     queue: queueOf(result),
     orderTotal: orderTotalOf(result),

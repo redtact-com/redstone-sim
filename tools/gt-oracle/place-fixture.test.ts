@@ -7,6 +7,7 @@ import { runFixtureOnSim, type Fixture } from '../../packages/sim/test/fixture-r
 import { rawBoards, type RawBoard } from './compare.js'
 import { checkCommitted, committedVersions, loadCommitted, TABLE_HEADER, trackedFiles } from './committed.js'
 import { buildPlan, resolveDefinition, type PlanFixture } from './gen-datapack.js'
+import { handBoards, handDef, handInputs, handQueue, handRecords } from './hand-sample.js'
 import { GAP_TICKS, gapProblems, resultProblems, run, USE_RESULTS, type PlaceResult } from './place-fixture.js'
 import { CAPTURE_PATHS, commitLabel, decideProvenance, git as gitBare, PROVENANCE_FILE, repoRoot, stampRun, type RunProvenance } from './provenance.js'
 import { fixtureText, type OracleFixture, type OracleResult, type OracleRunSummary } from './to-fixture.js'
@@ -20,6 +21,7 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 const IMAGE = 'image@sha256:0'
 const LAMP = 'lamp-off-delay'
 const PRIO = 'priority-on-vs-lamp'
+const HAND = handDef.name
 const tmp = mkdtempSync(join(tmpdir(), 'gt-place-'))
 // 手元の git の設定と共通の .gitignore を、試験の git にも道具の git にも読ませない
 Object.assign(process.env, { HOME: tmp, XDG_CONFIG_HOME: tmp })
@@ -48,6 +50,7 @@ const CAPTURE = [
   'tools/gt-oracle/fetch-jar.ts',
   'tools/gt-oracle/gen-datapack.ts',
   'tools/gt-oracle/to-fixture.ts',
+  'tools/gt-oracle/hand.ts',
   'tools/mc-harness/runner/generate.ts',
   'packages/sim/src/mcstate.ts',
   'packages/sim/src/blocks/blockNames.ts',
@@ -58,6 +61,7 @@ const template = join(tmp, 'template')
 mkdirSync(template)
 for (const p of CAPTURE) write(template, fileOf(p), `// ${p}\n`)
 for (const n of [LAMP, PRIO]) write(template, `tools/gt-oracle/definitions/${n}.json`, readFileSync(join(repoRoot, `tools/gt-oracle/definitions/${n}.json`), 'utf-8'))
+write(template, `tools/gt-oracle/definitions/${HAND}.json`, JSON.stringify(handDef))
 write(template, 'tools/mc-harness/fixtures/keep.json', '{}\n')
 write(template, `packages/sim/test/fixtures/${LAMP}.json`, readFileSync(join(repoRoot, `packages/sim/test/fixtures/${LAMP}.json`), 'utf-8'))
 write(template, 'packages/sim/package.json', JSON.stringify({ name: '@redstone/sim', exports: { '.': './src/index.ts' } }))
@@ -86,8 +90,9 @@ const placedPath = (name: string) => join(root, 'conformance', '26.3', `${name}.
 const placed = (name: string) => readJson<OracleFixture>(placedPath(name))
 const dirOf = (label: string) => join(root, 'tools', 'gt-oracle', 'work', 'runs', label)
 
-/** 実機の盤面の代わり。1.21.1 の生成済みがあればその盤面、無ければ TS の sim の盤面 */
+/** 実機の盤面の代わり。1.21.1 の生成済みがあればその盤面、無ければ TS の sim の盤面 (置く・壊すの見本は、手で書いた盤面) */
 function boardsOf(name: string): RawBoard[] {
+  if (name === HAND) return handBoards
   const base = join(root, 'packages', 'sim', 'test', 'fixtures', `${name}.json`)
   if (existsSync(base)) return rawBoards(readJson<Fixture>(base))
   const fx = { ...resolveDefinition(name, root).def, expect: [] } as Fixture
@@ -105,6 +110,7 @@ const QUEUES: Record<string, { rows: Row[]; total: number }> = {
       ...[7, 8, 9, 10].map((t): Row => [t, [-2, 1, -15], 'redstone_lamp', 11 - t, 0, 4]),
     ], total: 7,
   },
+  [HAND]: { rows: handQueue.ticks.map((t): Row => [t, handQueue.pos, handQueue.block, 6 - t, 0, 0]), total: 1 },
 }
 
 /** 本物と同じ形の run のフォルダを作る */
@@ -123,7 +129,8 @@ function makeRun(label: string, names: readonly string[], start: number, provena
       name: def.name, oracle: 'gt-oracle', mc: '26.3', dataVersion: 5023, placedGameTime: time - 8, startGameTime: time,
       counterStart: counter, counterEnd: counter + total + 1,
       chunkWaitTicks: 0, chunkWaitMs: 0, wallMs: 1,
-      inputs: def.inputs.map(i => ({ tick: i.tick, action: i.action, pos: i.pos, result: 'Success', consumesAction: true, gameTime: time + i.tick })),
+      inputs: def.name === HAND ? handRecords(time)
+        : def.inputs.map(i => ({ tick: i.tick, action: i.action, pos: i.pos, result: 'Success', consumesAction: true, gameTime: time + i.tick })),
       ticks: boardsOf(def.name).map((b, i) => {
         const queue = rows.filter(([t]) => t === i - 1)
           .map(([, pos, block, delay, priority, order]) => ({ pos, block: `minecraft:${block}`, delay, priority, order: order + counter + 1 }))
@@ -676,6 +683,95 @@ describe('予約の列', () => {
   })
 })
 
+describe('置く・壊す', () => {
+  const HAND_RESULT = `results/${HAND}.json`
+  type Loose = Record<string, any>
+  const [RB, LAMP_AT, REFUSED, LEVER, , BREAK, BREAK_AIR] = handDef.inputs.keys()
+  const record = (k: number, f: (r: Loose) => void) => both<OracleResult>(HAND_RESULT, r => f(r.inputs[k]))
+  beforeEach(() => twice([HAND, LAMP]))
+
+  it('撮る側の欄と断られた place を外して書き、表には、sim に当てずに要約を出す', () => {
+    const r = place()
+    expect(r.lines.join('\n')).toContain('書いた 2 本')
+    expect(placed(HAND).inputs).toEqual(handInputs)
+    expect(readFileSync(placedPath(HAND), 'utf-8')).toBe(fixtureText(placed(HAND)))
+    expect(r.lines).toContain(`| ${HAND}.json | (群) | — | 相手なし | (定義の出どころ #番号) | 対象外 (place・break) a23a619ae6cf |`)
+    // 置いて、表を書いて、コミットすれば、見張りの入口も通る
+    write(root, 'conformance/26.3/README.md', [
+      '# 表', '', TABLE_HEADER, '|---|---|---|---|---|---|', ...r.lines.filter(l => l.startsWith('| ')).map(l => l.replace('(群)', 'A1').replace('#番号', '#458')), '',
+    ].join('\n'))
+    commitAll(root, '置いた')
+    expect(checkCommitted(loadCommitted(root, '26.3', queueNames))).toEqual([])
+  })
+  it('撮り直しても同じなら書き換えず、--check も通る', () => {
+    place()
+    const before = placedFiles()
+    twice([HAND, LAMP], '2', 700)
+    expect(place2('--check').code).toBe(0)
+    expect(place2().written).toEqual([])
+    expect(placedFiles()).toEqual(before)
+  })
+  it('--sync-text は、置く・壊すを持つ物でも、description だけを合わせる', () => {
+    place()
+    const before = placed(HAND)
+    write(root, `tools/gt-oracle/definitions/${HAND}.json`, JSON.stringify({ ...handDef, description: '直した文' }))
+    expect(run(['--sync-text'], root).written).toEqual([HAND])
+    expect(placed(HAND)).toEqual({ ...before, description: '直した文' })
+  })
+  // 撮る時に失敗にする条件 (PR #460 の本文 §3 の 12 個) を 1 つずつ。2 回とも同じに崩すので、2 回の比べでは止まらない
+  const stops: [what: string, message: RegExp, f: () => void][] = [
+    ['1 戻りの種類', /hand-sample: tick 0 の place \[1,1,1\]: 戻りが Pass \(Success のはず\)/, () => record(RB, r => { r.result = 'Pass' })],
+    ['2 手が空でない', /hand-sample: tick 0 の place \[2,1,1\]: .*手の物が減っていない/, () => record(LAMP_AT, r => { r.handEmpty = false })],
+    ['3 置いた先の前と後が同じ', /hand-sample: .*置いた先が minecraft:redstone_lamp\[lit=true\] のまま/, () => record(LAMP_AT, r => { r.before = r.block })],
+    ['4 置いた先のマス', /hand-sample: .*置いた先のマスが \[4,0,1\]/, () => record(LEVER, r => { r.target = [4, 0, 1] })],
+    ['5 読み直した状態', /hand-sample: .*読み直した状態が lever\[face=floor,facing=east,/, () => record(LEVER, r => { r.block = 'minecraft:lever[face=floor,facing=east,powered=false]' })],
+    ['6 断られたのに変わった', /hand-sample: .*断られたのに、置いた先が/, () => record(REFUSED, r => { r.block = 'minecraft:stone' })],
+    ['7 押したマスの輪郭の形が空', /hand-sample: .*押したマス minecraft:water\[level=0\] の輪郭の形が空/, () => record(RB, r => { r.pressed = 'minecraft:water[level=0]'; r.pressedEmpty = true })],
+    ['8 壊すの戻りが偽', /hand-sample: .*壊すの戻りが false/, () => record(BREAK, r => { r.result = false })],
+    ['9 壊す前が before と違う', /hand-sample: .*壊す前が stone \(air のはず\)/, () => record(BREAK_AIR, r => { r.before = 'minecraft:stone' })],
+    ['9 空気を壊した', /hand-sample: .*壊す前が air \(空気を壊すなら/, () => record(BREAK, r => { r.before = 'minecraft:air' })],
+    ['記録が足りない', /hand-sample: 入力の数か並びが、定義と違う/, () => both<OracleResult>(HAND_RESULT, r => { r.inputs.splice(1, 1) })],
+    ['use が Pass', /hand-sample: use の結果が Pass/, () => record(4, r => { r.result = 'Pass' })],
+    ['10 place の前の記録が無い', /hand-sample: .*前か後の状態の記録が無い/, () => record(LAMP_AT, r => { delete r.before })],
+    ['10 break の前の記録が無い', /hand-sample: .*前か後の状態の記録が無い/, () => record(BREAK, r => { delete r.before })],
+    ['11 壊した人のモードが違う', /hand-sample: .*壊した人のモードが survival/, () => record(BREAK, r => { r.mode = 'survival' })],
+    ['12 壊しても変わらない', /hand-sample: .*壊した後も water\[level=0\] のまま/, () => record(BREAK, r => { r.before = r.block = 'minecraft:water[level=0]' })],
+    ['place が入った gameTime が違う', /hand-sample: tick 0 の入力の gameTime が 1/, () => record(LEVER, r => { r.gameTime = 1 })],
+    ['break が入った gameTime が違う', /hand-sample: tick 2 の入力の gameTime が 1/, () => record(BREAK, r => { r.gameTime = 1 })],
+    ['畳まれる替わり方 (石 → 白い羊毛)', /hand-sample: .*盤面が 1 マス違う \(最初は tick 8 の 0,0,1: 実機 white_wool・fixture stone\)/, () =>
+      both<OracleResult>(HAND_RESULT, r => { for (const t of r.ticks) if (t.tick >= 8) t.blocks['0,0,1'] = 'minecraft:white_wool' })],
+    ['置いた先が片方だけ違う', /入力の効き方/, () => edit<OracleResult>('b', HAND_RESULT, r => { r.inputs[LEVER].pressed = 'minecraft:dirt' })],
+  ]
+  it.each(stops)('%s で止まる', (_what, message, f) => {
+    f()
+    expectStopped(place(), message)
+  })
+  /** 定義を変えて撮り直した形にする */
+  const redefine = (f: (def: Loose) => void) => {
+    const def = structuredClone(handDef)
+    f(def)
+    write(root, `tools/gt-oracle/definitions/${HAND}.json`, JSON.stringify(def))
+    commitAll(root, '定義')
+    toDevelop(root)
+    for (const l of ['a', 'b']) rmSync(dirOf(l), { recursive: true })
+    twice([HAND, LAMP])
+  }
+  it.each<[string, RegExp, (def: Loose) => void]>([
+    ['result が any', /見張り \(inputs\) で落ちる: .*result が any/, d => { d.inputs[RB].hand.result = 'any' }],
+    ['before が any', /見張り \(inputs\) で落ちる: .*before が any/, d => { d.inputs[BREAK].hand = { before: 'any' } }],
+    ['block が一部だけ', /見張り \(definition\) で落ちる: inputs が定義と違う/, d => { d.inputs[LEVER].block = 'lever[facing=north]' }],
+    ['hand の形が違う', /hand-sample: .*hand\.face が 6 方向の名前でない/, d => { d.inputs[RB].hand.face = 'top' }],
+  ])('定義の %s は、撮れても置けない', (_what, message, f) => {
+    redefine(f)
+    expectStopped(place(), message)
+  })
+  it('定義の mode が survival は、survival で撮れても置けない', () => {
+    redefine(d => { d.inputs[BREAK].hand = { mode: 'survival' } })
+    record(BREAK, r => { r.mode = 'survival' })
+    expectStopped(place(), /見張り \(inputs\) で落ちる: .*mode が survival/)
+  })
+})
+
 describe('採取系が develop の物でなければ止まる', () => {
   const stops: [what: string, message: RegExp, f: () => void][] = [
     ['採取系を直して、まだ develop に入っていない', /origin\/develop と違う/, () => {
@@ -757,6 +853,13 @@ describe('採取系が develop の物でなければ止まる', () => {
         unlinkSync(join(dirOf(l), PROVENANCE_FILE))
         stampRun(decideProvenance(root, { mc: '26.3', image: 'other', defaultImage: IMAGE }), dirOf(l))
       }
+    }],
+    // 定義も採取系も本番と同じ字でも、--dir で撮った物は置けない
+    ['--dir で撮った', /a: 撮った時に --dir で撮った/, () => {
+      const provenance = decideProvenance(root, { mc: '26.3', image: IMAGE, defaultImage: IMAGE, dir: '/somewhere' })
+      expect(commitLabel(provenance)).toBe(`${CAPTURE_COMMIT}-dirty`)
+      makeRun('a', [LAMP, PRIO], 100, provenance)
+      makeRun('b', [LAMP, PRIO], 157, provenance)
     }],
     ['2 回の採取系が違う', /2 つの run の captureHash が違う/, () => { twice(); edit<RunProvenance>('b', PROVENANCE_FILE, p => { p.captureHash = 'x' }) }],
   ]

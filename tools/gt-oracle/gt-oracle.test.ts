@@ -5,7 +5,8 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  buildDatapack, buildPlan, definitionsDir, FROZEN_RULES, harnessDefinitionsDir, resolveDefinition, unsupported,
+  buildDatapack, buildPlan, COMMAND_ACTIONS, definitionsDir, definitionsIn, FROZEN_RULES, harnessDefinitionsDir, resolveDefinition,
+  SUPPORTED_ACTIONS, unsupported,
   type Definition,
 } from './gen-datapack.js'
 import {
@@ -13,6 +14,7 @@ import {
 } from './to-fixture.js'
 import { diffAgainstBaseline, diffRuns, formatBaselineReport, rawBoards } from './compare.js'
 import { extractedProblems, KNOWN_SERVER_SHA1, parseBundleList } from './fetch-jar.js'
+import { handDef, handInputs, handResult } from './hand-sample.js'
 import { repoRoot, type Provenance, type RunProvenance } from './provenance.js'
 import type { Fixture } from '../../packages/sim/test/fixture-runner.js'
 import type { FixtureQueueEntry, FixtureQueueTick } from '../../packages/sim/src/fixture-driver.js'
@@ -86,6 +88,52 @@ describe('O1 で撮れない定義を先に止める', () => {
     })).toEqual([])
     expect(unsupported({ ...base, blocks: [{ pos: [0, 0, 0], block: 'lectern', lectern: { page: 0, pages: 3 } }] })).toHaveLength(1)
     expect(unsupported({ ...base, trustAuthored: true })).toHaveLength(1)
+  })
+})
+
+describe('--dir (リポに置かない定義)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gt-dir-'))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  for (const name of ['zz-b', 'zz-a']) writeFileSync(join(dir, `${name}.json`), JSON.stringify({ ...handDef, name }))
+  // リポにもある名前でも、フォルダの物を使う
+  writeFileSync(join(dir, 'lamp-off-delay.json'), JSON.stringify({ ...lamp.def, ticks: 3 }))
+  writeFileSync(join(dir, 'memo.txt'), 'x')
+
+  it('フォルダの定義を、名前の順に全部読む。名前を渡せば、その順に読む', () => {
+    expect(definitionsIn(dir).map(d => [d.def.name, d.source])).toEqual(
+      ['lamp-off-delay', 'zz-a', 'zz-b'].map(n => [n, `--dir/${n}.json`]))
+    expect(definitionsIn(dir, ['zz-b', 'lamp-off-delay']).map(d => [d.def.name, d.def.ticks])).toEqual([['zz-b', 8], ['lamp-off-delay', 3]])
+  })
+  it('無い名前・name の違う物・空のフォルダは止める', () => {
+    // フォルダに無ければ、リポにあっても使わない
+    expect(() => definitionsIn(dir, ['lever-wire-lamp'])).toThrow('定義が無い')
+    const other = join(dir, 'sub')
+    mkdirSync(other)
+    expect(() => definitionsIn(other)).toThrow('に定義が無い')
+    writeFileSync(join(other, 'zz-c.json'), JSON.stringify(handDef))
+    expect(() => definitionsIn(other)).toThrow('name が hand-sample でファイル名と違う')
+  })
+})
+
+describe('入力の種類', () => {
+  it('コマンドと、プレイヤーの操作', () => {
+    expect([...COMMAND_ACTIONS].sort()).toEqual(['item', 'kill', 'setblock', 'summon'])
+    expect([...SUPPORTED_ACTIONS].filter(a => !COMMAND_ACTIONS.has(a)).sort()).toEqual(['break', 'place', 'use'])
+  })
+})
+
+describe('起動コード (java)', () => {
+  const dir = join(definitionsDir, '..', 'java', 'gtoracle')
+  const java = readdirSync(dir).map(f => readFileSync(join(dir, f), 'utf-8')).join('\n')
+  // GameTestHelper の置く・壊すの手助けは、実機のプレイヤーの経路と違う (docs/vanilla の 04 §8)
+  it('GameTestHelper の置く・壊すの手助けを呼ばない', () => {
+    expect(java.match(/\bhelper\s*\.\s*(placeAt|placeBlock|destroyBlock|useBlock)\b/g)).toBeNull()
+    // 形が変わって、上の式が何も見なくなったら気づけるように
+    expect(java.match(/\bhelper\s*\.\s*makeMockServerPlayer\b/g)).toHaveLength(3)
+  })
+  it('置くのは use と同じ入口、壊すのは破壊の入口を、偽プレイヤーの gameMode から呼ぶ', () => {
+    expect(java.match(/\.gameMode\.useItemOn\(/g)).toHaveLength(2)
+    expect(java.match(/\.gameMode\.destroyBlock\(/g)).toHaveLength(1)
   })
 })
 
@@ -178,6 +226,12 @@ describe('run.sh', () => {
     expect(lines.slice(Number(from), Number(to)).filter(l => /^# *流れ/.test(l))).toEqual([])
     expect([lines[Number(to) - 1], lines[Number(to)].startsWith('# 流れ')]).toEqual(['#', true])
   })
+  it('--dir は、出どころと定義の両方に渡す', () => {
+    const dir = '${DIR_ARGS[@]+"${DIR_ARGS[@]}"}'
+    expect(/^.*\/provenance\.ts" decide .*$/m.exec(sh)![0]).toContain(` ${dir} --out "$PROVENANCE"`)
+    expect(/^.*\/gen-datapack\.ts" .*$/m.exec(sh)![0]).toContain(` ${dir} `)
+    expect(sh.split(dir)).toHaveLength(3)
+  })
   it('採取系の commit と日時は、jar を取る前に 1 回だけ決め、run ごとに書く', () => {
     const at = (s: string) => { expect(sh.split(s), s).toHaveLength(2); return sh.indexOf(s) }
     expect(at('/provenance.ts" decide')).toBeLessThan(at('/fetch-jar.ts"'))
@@ -188,6 +242,9 @@ describe('run.sh', () => {
   // jar も Docker も使わないので、EULA への同意の段を外した写しを動かす (試験から同意の印を付けない)
   const dir = mkdtempSync(join(tmpdir(), 'gt-run-'))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  const defs = join(dir, 'defs')
+  for (const d of [defs, join(dir, 'empty')]) mkdirSync(d)
+  for (const n of ['b', 'a', 'c']) writeFileSync(join(defs, `${n}.json`), '{}')
   const noEula = sh.replace(/^if \[\[ "\$\{GT_ORACLE_ACCEPT_EULA:-\}" != "true" \]\]; then\n[\s\S]*?\nfi\n/m, '')
   const runSh = (args: string[], fails = '', text = noEula): { status: number | null; plans: string[]; out: string } => {
     const [bin, gt, log] = [join(dir, 'bin'), join(dir, 'repo', 'tools', 'gt-oracle'), join(dir, 'log')]
@@ -208,7 +265,7 @@ describe('run.sh', () => {
     const r = spawnSync('bash', [join(gt, 'run.sh'), ...args], {
       encoding: 'utf-8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GT_ORACLE_ACCEPT_EULA: '', STUB_LOG: log, STUB_FAILS: fails },
     })
-    const plans = readFileSync(log, 'utf-8').split('\n').filter(Boolean).map(l => l.replace(/^--run \S+\/runs\/(\S+) --version \S+/, '$1').replace(/\b\d{8}-\d{6}-/g, ''))
+    const plans = readFileSync(log, 'utf-8').split('\n').filter(Boolean).map(l => l.replace(/^--run \S+\/runs\/(\S+) --version \S+/, '$1').replace(/\b\d{8}-\d{6}-/g, '').replace(defs, 'D'))
     return { status: r.status, plans, out: r.stdout + r.stderr }
   }
   it.each<[string[], string[]]>([
@@ -217,6 +274,11 @@ describe('run.sh', () => {
     [['--twice', 'x', 'y', 'z'], ['a x y z', 'b z y x', 'same a b']],
     [['x', '--twice', 'y'], ['a x y', 'b y x', 'same a b']],
     [['--solo', 'x', 'y', 'z'], ['solo/x x', 'solo/y y', 'solo/z z']],
+    // --dir で名前を省いたら、フォルダの定義を名前の順に全部
+    [['--dir', defs], ['a --dir D a b c']],
+    [['--dir', defs, '--twice'], ['a --dir D a b c', 'b --dir D c b a', 'same a b']],
+    [['--solo', '--dir', defs], ['solo/a --dir D a', 'solo/b --dir D b', 'solo/c --dir D c']],
+    [['--dir', defs, '--twice', 'c', 'a'], ['a --dir D c a', 'b --dir D a c', 'same a b']],
   ])('%j で作る計画は %j', (args, plans) => {
     const r = runSh(args)
     expect([r.status, r.plans], r.out).toEqual([0, plans])
@@ -233,7 +295,7 @@ describe('run.sh', () => {
     expect(existsSync(join(dir, 'repo', 'tools', 'gt-oracle', 'work'))).toBe(false)
   })
   it('--twice と --solo は一緒に使えず、知らない引数では撮らない', () => {
-    for (const args of [['--twice', '--solo', 'x'], ['--solo', '--twice', 'x'], ['--sole', 'x']]) expect(runSh(args), args.join(' ')).toMatchObject({ status: 1, plans: [] })
+    for (const args of [['--twice', '--solo', 'x'], ['--solo', '--twice', 'x'], ['--sole', 'x'], ['--dir'], ['--dir', join(dir, 'empty')], ['--dir', join(dir, 'none')]]) expect(runSh(args), args.join(' ')).toMatchObject({ status: 1, plans: [] })
   })
 })
 
@@ -255,6 +317,17 @@ describe('画面からの入口', { timeout: 60_000 }, () => {
     expect(p.problems).toContain('Java のイメージを替えている: x')
     expect(r.stdout).toContain('    この run は conformance に置けない: Java のイメージを替えている: x\n')
   })
+  it('provenance.ts decide は、--dir があれば problems に書く (フォルダの場所は書かない)', () => {
+    const path = join(dir, 'decided-dir.json')
+    const r = main('provenance.ts', 'decide', '--version', '26.3', '--image', 'x', '--default-image', 'x', '--dir', dir, '--out', path)
+    expect(r.status, r.stderr).toBe(0)
+    expect(readJson<Provenance>(path).problems).toContain('--dir で撮った (定義がリポの物でない)')
+    expect(readFileSync(path, 'utf-8')).not.toContain(dir)
+    expect(readJson<Provenance>(out).problems.join()).not.toContain('--dir')
+    expect(main('provenance.ts', 'decide', '--version', '26.3', '--image', 'x', '--default-image', 'x', '--out', path, '--dir')).toMatchObject({
+      status: 1, stderr: expect.stringContaining('--dir が無い'),
+    })
+  })
   it('provenance.ts stamp は、決めた物をそのまま写し、起動ごとの番号を足す', () => {
     for (const run of runs) {
       mkdirSync(join(run, 'results'), { recursive: true })
@@ -270,6 +343,21 @@ describe('画面からの入口', { timeout: 60_000 }, () => {
   it('provenance.ts は、引数が足りなければ終了コード 1', () => {
     expect(main('provenance.ts', 'decide', '--version', '26.3')).toMatchObject({ status: 1, stderr: expect.stringContaining('--image が無い') })
     expect(main('provenance.ts', 'other')).toMatchObject({ status: 1, stderr: expect.stringContaining('使い方') })
+  })
+  it('gen-datapack.ts は、--dir のフォルダの定義だけを使い、名前も --dir も無ければ止まる', () => {
+    const defs = join(dir, 'defs')
+    mkdirSync(defs)
+    for (const name of ['zz-a', 'zz-b']) {
+      writeFileSync(join(defs, `${name}.json`), JSON.stringify({ ...handDef, name, inputs: [{ ...handDef.inputs[0], hand: { ...handDef.inputs[0].hand, face: name } }] }))
+    }
+    const run = (...args: string[]) => main('gen-datapack.ts', '--run', join(dir, 'gen'), ...args)
+    const bad = (name: string) => `  ${name}: tick 0 の place [1,1,1]: hand.face が 6 方向の名前でない\n`
+    // jar の無い CI でも、定義を読んで形を見る所までは動く
+    expect(run('--dir', defs)).toMatchObject({ status: 1, stderr: `O1 で撮れない定義がある:\n${bad('zz-a')}${bad('zz-b')}` })
+    expect(run('--dir', defs, 'zz-b')).toMatchObject({ status: 1, stderr: `O1 で撮れない定義がある:\n${bad('zz-b')}` })
+    expect(run('--dir', defs, 'lever-wire-lamp').stderr).toContain('定義が無い')
+    expect(run('zz-a').stderr).toContain('定義が無い: zz-a')
+    expect(run()).toMatchObject({ status: 1, stderr: expect.stringContaining('使い方') })
   })
   it('place-fixture.ts は、引数なしなら終了コード 2、置けない run なら 1', () => {
     expect(main('place-fixture.ts')).toMatchObject({ status: 2, stdout: '', stderr: expect.stringContaining('使い方') })
@@ -368,6 +456,22 @@ describe('結果を fixture の形に写す', () => {
     expect(fixture).not.toHaveProperty('skipReason')
     expect(fixture.expect).toEqual(baseline121.expect)
     expect(() => resultToFixture({ ...def, scheduled: [] } as typeof def, fakeResult(), meta)).toThrow('知らない欄')
+  })
+  it('置く・壊すは、撮る側の欄と断られた place を外して写す', () => {
+    const plan = buildPlan('26.3', [{ def: handDef, source: 'x' }]).fixtures[0]
+    const { fixture, settle } = resultToFixture(plan, handResult(1000), meta)
+    expect(settle).toEqual([])
+    expect(fixture.inputs).toEqual(handInputs)
+    expect(fixtureText(fixture)).not.toMatch(/"(hand|on|face|hit|item|yaw|pitch|sneak|result|before|mode)":/)
+  })
+  it('置く・壊すの記録が期待と違えば、写さない', () => {
+    const plan = buildPlan('26.3', [{ def: handDef, source: 'x' }]).fixtures[0]
+    const result = handResult(1000)
+    result.inputs[0] = { ...result.inputs[0], handEmpty: false }
+    expect(() => resultToFixture(plan, result, meta)).toThrow('hand-sample: 置く・壊すの記録が、定義の期待と違う:\n  tick 0 の place [1,1,1]: 戻りは Success だが、手の物が減っていない')
+    const broken = handResult(1000)
+    broken.inputs[5] = { ...broken.inputs[5], before: 'minecraft:air' }
+    expect(() => resultToFixture(plan, broken, meta)).toThrow('hand-sample: 置く・壊すの記録が、定義の期待と違う:\n  tick 2 の break [1,1,1]: 壊す前が air')
   })
   it('settle 後が定義と違えば座標つきで返す', () => {
     const r = fakeResult()
