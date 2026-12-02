@@ -1,6 +1,6 @@
 {
   "name": "hand-repeater-then-block",
-  "description": "手で組む (全部 tick 0): ランプ → 西向きのリピーター → RB の順に置く。置いた時の予約は無く、RB の近隣更新で積む予約 (2 gt) で t2 に点く",
+  "description": "手で組む (全部 tick 0): ランプ → リピーター (facing=west。入力が西・出力が東) → RB の順に置く。置いた時の予約は無く、RB の近隣更新で積む予約 (2 gt) で t2 に点く",
   "mcVersion": "26.3",
   "ticks": 8,
   "region": {

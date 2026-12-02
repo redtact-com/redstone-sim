@@ -1,6 +1,6 @@
 {
   "name": "hand-order-repeater-first",
-  "description": "手で組む (全部 tick 0): RB → ダスト → 西向きのリピーター → ランプの順に置く。ダストがランプを指さないので、ランプは消えたまま。hand-order-lamp-first と置く順だけが違う",
+  "description": "手で組む (全部 tick 0): RB → ダスト → リピーター (facing=west。入力が西・出力が東) → ランプの順に置く。ダストがランプを指さないので、ランプは消えたまま。hand-order-lamp-first と置く順だけが違う",
   "mcVersion": "26.3",
   "ticks": 8,
   "region": {"from": [0, 0, 0], "to": [6, 2, 6]},

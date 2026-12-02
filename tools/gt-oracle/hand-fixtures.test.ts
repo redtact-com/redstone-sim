@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { Fixture } from '../../packages/sim/test/fixture-runner.js'
 import { diffRawBoards, rawBoards, type RawBoard } from './compare.js'
 import { resolveDefinition } from './gen-datapack.js'
-import type { PlaceHand } from './hand.js'
+import type { BreakHand, PlaceHand } from './hand.js'
 import { repoRoot } from './provenance.js'
 
 // 手で組む 11 本 (#458 の PR 2) の、26.3 で撮れた値。
@@ -86,14 +86,14 @@ describe('手で組む 11 本 (conformance/26.3 の hand-*)', () => {
     expect(lit(lamp[14])).toBe(true)
   })
 
-  it('置く順に依らない (P10): a と b は t5 から全マス同じで、t4 までは違う', () => {
+  it('置く順に依らない (V04 §8 P10): a と b は t5 から全マス同じで、t4 までは違う', () => {
     const a = boards('hand-place-order-a')
     const b = boards('hand-place-order-b')
     expect(a.map((x, t) => diffRawBoards([x], [b[t]]).length > 0)).toEqual(a.map((_, t) => t < 5))
     expect(cell('hand-place-order-b', '3,1,2')[1]).toBe('redstone_wire[east=side,north=side,power=0,south=side,west=side]')
   })
 
-  it('壊して置き直す (P11): 撤去フックの近隣更新だけでランプが消え、置き直すと戻る。予約の残るランプを壊しても、残った予約で消える', () => {
+  it('壊して置き直す (V04 §8 P11): 撤去フックの近隣更新だけでランプが消え、置き直すとダストとリピーターの列は点き直す (レバーの列は切れて置かれ、消えたまま)。予約の残るランプを壊しても、残った予約で消える', () => {
     const name = 'hand-break-restore'
     const litAt = (pos: string) => changes(cell(name, pos).map(s => (s === 'air' ? 'air' : String(lit(s)))))
     expect(litAt('3,1,1')).toEqual([[1, 'true'], [7, 'false'], [15, 'air'], [16, 'false']])
@@ -116,6 +116,45 @@ describe('手で組む 11 本 (conformance/26.3 の hand-*)', () => {
     expect(changes(cell(name, '1,1,3'))).toEqual([
       [2, 'redstone_wire[east=side,north=side,power=0,south=side,west=side]'],
       [4, 'redstone_wire[east=side,north=side,power=15,south=side,west=side]'],
+    ])
+  })
+
+  it('入力の列 (tick・action・座標・置いた名前) は方針 §7 のとおり。置く順・全部 tick 0・空気を壊す t15 の手も、ここで見る', () => {
+    const want: Record<string, string[]> = {
+      'hand-block-then-repeater': ['0 place 4,1,3 redstone_lamp', '0 place 2,1,3 redstone_block', '0 place 3,1,3 repeater'],
+      'hand-break-lamp-source': ['0 place 2,1,3 redstone_block', '0 place 3,1,3 redstone_lamp', '0 break 2,1,3'],
+      'hand-break-restore': ['0 place 2,1,1 stone', '0 place 3,1,1 redstone_lamp', '0 place 1,1,1 lever', '0 place 3,1,3 stone', '0 place 4,1,3 redstone_lamp', '0 place 1,1,3 lever', '0 place 2,1,3 redstone_wire', '0 place 3,1,5 stone', '0 place 4,1,5 redstone_lamp', '0 place 1,1,5 redstone_block', '0 place 2,1,5 repeater', '1 use 1,1,1', '1 use 1,1,3', '3 break 1,1,1', '3 break 2,1,3', '3 break 2,1,5', '9 place 1,1,1 lever', '9 place 2,1,3 redstone_wire', '9 place 2,1,5 repeater', '12 break 4,1,3', '13 place 4,1,3 redstone_lamp', '15 break 6,1,6', '15 break 3,1,1', '16 place 3,1,1 redstone_lamp', '18 use 1,1,3', '19 break 4,1,3', '20 place 4,1,3 redstone_lamp', '20 use 1,1,3', '21 use 1,1,3'],
+      'hand-lamp-off-first-wins': ['0 place 3,1,3 redstone_lamp', '0 place 2,1,3 redstone_block', '2 break 2,1,3', '3 place 2,1,3 redstone_block', '5 break 2,1,3', '8 place 2,1,3 redstone_block', '10 break 2,1,3', '11 place 2,1,3 redstone_block', '16 break 2,1,3'],
+      'hand-look-sneak': ['0 place 3,1,3 redstone_wire', '1 place 3,1,2 stone', '1 place 3,2,2 stone', '1 place 3,1,4 stone', '1 place 3,2,4 stone', '1 place 3,2,3 lever', '2 place 1,1,3 redstone_wire', '2 place 1,1,2 stone', '2 place 1,2,2 stone', '2 place 1,3,2 stone', '2 place 1,3,3 stone', '2 place 1,2,3 lever', '3 place 3,3,2 redstone_lamp', '4 use 1,2,3'],
+      'hand-order-lamp-first': ['0 place 3,1,2 redstone_block', '0 place 3,1,3 redstone_wire', '0 place 3,1,4 redstone_lamp', '0 place 4,1,3 repeater'],
+      'hand-order-repeater-first': ['0 place 3,1,2 redstone_block', '0 place 3,1,3 redstone_wire', '0 place 4,1,3 repeater', '0 place 3,1,4 redstone_lamp'],
+      'hand-place-order-a': ['0 place 1,1,3 lever', '1 place 2,1,3 redstone_wire', '2 place 3,1,3 redstone_wire', '3 place 3,1,2 redstone_wire', '4 place 4,1,3 redstone_lamp', '5 place 3,1,1 redstone_lamp'],
+      'hand-place-order-b': ['0 place 3,1,1 redstone_lamp', '1 place 3,1,2 redstone_wire', '2 place 4,1,3 redstone_lamp', '3 place 3,1,3 redstone_wire', '4 place 1,1,3 lever', '5 place 2,1,3 redstone_wire'],
+      'hand-repeater-ring': ['0 place 3,1,2 repeater', '0 place 4,1,2 redstone_wire', '0 place 4,1,3 redstone_wire', '0 place 3,1,3 repeater', '0 place 2,1,3 redstone_wire', '0 use 3,1,2', '0 use 3,1,3', '0 place 1,1,2 redstone_block', '0 place 2,1,2 redstone_wire', '0 break 1,1,2'],
+      'hand-repeater-then-block': ['0 place 4,1,3 redstone_lamp', '0 place 3,1,3 repeater', '0 place 2,1,3 redstone_block'],
+    }
+    expect(HAND).toEqual(Object.keys(want).sort())
+    for (const name of HAND) {
+      const got = load(name).inputs.map(i => [i.tick, i.action, i.pos.join(','), String(i.block ?? '').split('[')[0]].join(' ').trim())
+      expect(got, name).toEqual(want[name])
+    }
+    // 盤面を変えない手は、撮り直しの --check にもエンジンにも見えないので、定義の before も見る
+    const airBreaks = resolveDefinition('hand-break-restore').def.inputs.filter(i => i.action === 'break' && (i.hand as BreakHand | undefined)?.before === 'air')
+    expect(airBreaks.map(i => `${i.tick} ${i.pos.join(',')}`)).toEqual(['15 6,1,6'])
+  })
+
+  it('hand-look-sneak の撮る側の欄 (しゃがみ・向き・押す面・断り)。fixture に出ないので、定義の hand をここで見る', () => {
+    const got = resolveDefinition('hand-look-sneak').def.inputs.flatMap(i => {
+      const h = i.hand as PlaceHand | undefined
+      return h && (h.sneak || h.yaw !== undefined || h.pitch !== undefined)
+        ? [`${i.tick} ${i.pos.join(',')} ${h.item} on=${h.on.join(',')} ${h.face} yaw=${h.yaw ?? '-'} pitch=${h.pitch ?? '-'} sneak=${h.sneak ?? false} ${h.result ?? 'Success'}`]
+        : []
+    })
+    expect(got).toEqual([
+      '0 3,2,3 redstone on=3,1,3 up yaw=- pitch=- sneak=true Fail',
+      '0 3,2,3 repeater on=3,1,3 up yaw=- pitch=- sneak=true Fail',
+      '1 3,2,3 lever on=3,1,3 up yaw=180 pitch=- sneak=true Success',
+      '2 1,2,3 lever on=1,1,3 up yaw=180 pitch=-60 sneak=true Success',
     ])
   })
 })
