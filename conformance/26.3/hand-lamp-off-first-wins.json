@@ -1,0 +1,659 @@
+{
+  "name": "hand-lamp-off-first-wins",
+  "description": "手で組む: ランプの隣の RB を壊す・置くを繰り返す。消灯の予約は先勝ちで、消灯の tick に受電していれば消えず、次の立ち下がりから改めて 4 gt。t6 に消え、t8 に点き、t14 は消えず、t20 に消える",
+  "mcVersion": "26.3",
+  "ticks": 24,
+  "region": {
+    "from": [
+      0,
+      0,
+      0
+    ],
+    "to": [
+      6,
+      2,
+      6
+    ]
+  },
+  "blocks": [
+    {
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        6
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        6
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        6
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        6
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        6
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        6
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        6
+      ],
+      "block": "stone"
+    }
+  ],
+  "inputs": [
+    {
+      "tick": 0,
+      "pos": [
+        3,
+        1,
+        3
+      ],
+      "action": "place",
+      "block": "redstone_lamp[lit=false]"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        2,
+        1,
+        3
+      ],
+      "action": "place",
+      "block": "redstone_block"
+    },
+    {
+      "tick": 2,
+      "pos": [
+        2,
+        1,
+        3
+      ],
+      "action": "break"
+    },
+    {
+      "tick": 3,
+      "pos": [
+        2,
+        1,
+        3
+      ],
+      "action": "place",
+      "block": "redstone_block"
+    },
+    {
+      "tick": 5,
+      "pos": [
+        2,
+        1,
+        3
+      ],
+      "action": "break"
+    },
+    {
+      "tick": 8,
+      "pos": [
+        2,
+        1,
+        3
+      ],
+      "action": "place",
+      "block": "redstone_block"
+    },
+    {
+      "tick": 10,
+      "pos": [
+        2,
+        1,
+        3
+      ],
+      "action": "break"
+    },
+    {
+      "tick": 11,
+      "pos": [
+        2,
+        1,
+        3
+      ],
+      "action": "place",
+      "block": "redstone_block"
+    },
+    {
+      "tick": 16,
+      "pos": [
+        2,
+        1,
+        3
+      ],
+      "action": "break"
+    }
+  ],
+  "expect": [
+    {
+      "tick": 0,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_block"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            3
+          ],
+          "block": "redstone_lamp[lit=true]"
+        }
+      ]
+    },
+    {
+      "tick": 2,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "air"
+        }
+      ]
+    },
+    {
+      "tick": 3,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_block"
+        }
+      ]
+    },
+    {
+      "tick": 5,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "air"
+        }
+      ]
+    },
+    {
+      "tick": 6,
+      "changes": [
+        {
+          "pos": [
+            3,
+            1,
+            3
+          ],
+          "block": "redstone_lamp[lit=false]"
+        }
+      ]
+    },
+    {
+      "tick": 8,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_block"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            3
+          ],
+          "block": "redstone_lamp[lit=true]"
+        }
+      ]
+    },
+    {
+      "tick": 10,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "air"
+        }
+      ]
+    },
+    {
+      "tick": 11,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_block"
+        }
+      ]
+    },
+    {
+      "tick": 16,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "air"
+        }
+      ]
+    },
+    {
+      "tick": 20,
+      "changes": [
+        {
+          "pos": [
+            3,
+            1,
+            3
+          ],
+          "block": "redstone_lamp[lit=false]"
+        }
+      ]
+    }
+  ],
+  "startGameTime": 6094,
+  "generated": {
+    "at": "2026-12-02T00:29:32.473Z",
+    "mc": "26.3",
+    "carpet": "none",
+    "oracle": {
+      "name": "gt-oracle",
+      "commit": "1fc0f9ab02f9a9984c79db592223687f51c1d95d",
+      "dataVersion": 5023
+    }
+  }
+}

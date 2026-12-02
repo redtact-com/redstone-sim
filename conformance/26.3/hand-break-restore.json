@@ -1,0 +1,1124 @@
+{
+  "name": "hand-break-restore",
+  "description": "手で組む (P11): 石を 1 つ挟んだ 3 列 (壁付きレバー・床のレバーとダスト・RB とリピーター) で、撤去フックの近隣更新だけをランプに届ける。壊して置き直すと戻る・空気を壊しても何も起きない・消灯の予約が残るランプを壊して置き直すと、残った予約で消える",
+  "mcVersion": "26.3",
+  "ticks": 30,
+  "region": {
+    "from": [
+      0,
+      0,
+      0
+    ],
+    "to": [
+      6,
+      2,
+      6
+    ]
+  },
+  "blocks": [
+    {
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        6
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        6
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        6
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        6
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        6
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        6
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        6
+      ],
+      "block": "stone"
+    }
+  ],
+  "inputs": [
+    {
+      "tick": 0,
+      "pos": [
+        2,
+        1,
+        1
+      ],
+      "action": "place",
+      "block": "stone"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        3,
+        1,
+        1
+      ],
+      "action": "place",
+      "block": "redstone_lamp[lit=false]"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        1,
+        1,
+        1
+      ],
+      "action": "place",
+      "block": "lever[face=wall,facing=west,powered=false]"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        3,
+        1,
+        3
+      ],
+      "action": "place",
+      "block": "stone"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        4,
+        1,
+        3
+      ],
+      "action": "place",
+      "block": "redstone_lamp[lit=false]"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        1,
+        1,
+        3
+      ],
+      "action": "place",
+      "block": "lever[face=floor,facing=north,powered=false]"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        2,
+        1,
+        3
+      ],
+      "action": "place",
+      "block": "redstone_wire[east=side,north=none,power=0,south=none,west=side]"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        3,
+        1,
+        5
+      ],
+      "action": "place",
+      "block": "stone"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        4,
+        1,
+        5
+      ],
+      "action": "place",
+      "block": "redstone_lamp[lit=false]"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        1,
+        1,
+        5
+      ],
+      "action": "place",
+      "block": "redstone_block"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        2,
+        1,
+        5
+      ],
+      "action": "place",
+      "block": "repeater[delay=1,facing=west,locked=false,powered=false]"
+    },
+    {
+      "tick": 1,
+      "pos": [
+        1,
+        1,
+        1
+      ],
+      "action": "use"
+    },
+    {
+      "tick": 1,
+      "pos": [
+        1,
+        1,
+        3
+      ],
+      "action": "use"
+    },
+    {
+      "tick": 3,
+      "pos": [
+        1,
+        1,
+        1
+      ],
+      "action": "break"
+    },
+    {
+      "tick": 3,
+      "pos": [
+        2,
+        1,
+        3
+      ],
+      "action": "break"
+    },
+    {
+      "tick": 3,
+      "pos": [
+        2,
+        1,
+        5
+      ],
+      "action": "break"
+    },
+    {
+      "tick": 9,
+      "pos": [
+        1,
+        1,
+        1
+      ],
+      "action": "place",
+      "block": "lever[face=wall,facing=west,powered=false]"
+    },
+    {
+      "tick": 9,
+      "pos": [
+        2,
+        1,
+        3
+      ],
+      "action": "place",
+      "block": "redstone_wire[east=side,north=none,power=15,south=none,west=side]"
+    },
+    {
+      "tick": 9,
+      "pos": [
+        2,
+        1,
+        5
+      ],
+      "action": "place",
+      "block": "repeater[delay=1,facing=west,locked=false,powered=false]"
+    },
+    {
+      "tick": 12,
+      "pos": [
+        4,
+        1,
+        3
+      ],
+      "action": "break"
+    },
+    {
+      "tick": 13,
+      "pos": [
+        4,
+        1,
+        3
+      ],
+      "action": "place",
+      "block": "redstone_lamp[lit=true]"
+    },
+    {
+      "tick": 15,
+      "pos": [
+        6,
+        1,
+        6
+      ],
+      "action": "break"
+    },
+    {
+      "tick": 15,
+      "pos": [
+        3,
+        1,
+        1
+      ],
+      "action": "break"
+    },
+    {
+      "tick": 16,
+      "pos": [
+        3,
+        1,
+        1
+      ],
+      "action": "place",
+      "block": "redstone_lamp[lit=false]"
+    },
+    {
+      "tick": 18,
+      "pos": [
+        1,
+        1,
+        3
+      ],
+      "action": "use"
+    },
+    {
+      "tick": 19,
+      "pos": [
+        4,
+        1,
+        3
+      ],
+      "action": "break"
+    },
+    {
+      "tick": 20,
+      "pos": [
+        4,
+        1,
+        3
+      ],
+      "action": "place",
+      "block": "redstone_lamp[lit=false]"
+    },
+    {
+      "tick": 20,
+      "pos": [
+        1,
+        1,
+        3
+      ],
+      "action": "use"
+    },
+    {
+      "tick": 21,
+      "pos": [
+        1,
+        1,
+        3
+      ],
+      "action": "use"
+    }
+  ],
+  "expect": [
+    {
+      "tick": 0,
+      "changes": [
+        {
+          "pos": [
+            1,
+            1,
+            1
+          ],
+          "block": "lever[face=wall,facing=west,powered=false]"
+        },
+        {
+          "pos": [
+            1,
+            1,
+            3
+          ],
+          "block": "lever[face=floor,facing=north,powered=false]"
+        },
+        {
+          "pos": [
+            1,
+            1,
+            5
+          ],
+          "block": "redstone_block"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            1
+          ],
+          "block": "stone"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=side,north=none,power=0,south=none,west=side]"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            5
+          ],
+          "block": "repeater[delay=1,facing=west,locked=false,powered=false]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            1
+          ],
+          "block": "redstone_lamp[lit=false]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            3
+          ],
+          "block": "stone"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            5
+          ],
+          "block": "stone"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "redstone_lamp[lit=false]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            5
+          ],
+          "block": "redstone_lamp[lit=false]"
+        }
+      ]
+    },
+    {
+      "tick": 1,
+      "changes": [
+        {
+          "pos": [
+            1,
+            1,
+            1
+          ],
+          "block": "lever[face=wall,facing=west,powered=true]"
+        },
+        {
+          "pos": [
+            1,
+            1,
+            3
+          ],
+          "block": "lever[face=floor,facing=north,powered=true]"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=side,north=none,power=15,south=none,west=side]"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            5
+          ],
+          "block": "repeater[delay=1,facing=west,locked=false,powered=true]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            1
+          ],
+          "block": "redstone_lamp[lit=true]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "redstone_lamp[lit=true]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            5
+          ],
+          "block": "redstone_lamp[lit=true]"
+        }
+      ]
+    },
+    {
+      "tick": 3,
+      "changes": [
+        {
+          "pos": [
+            1,
+            1,
+            1
+          ],
+          "block": "air"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "air"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            5
+          ],
+          "block": "air"
+        }
+      ]
+    },
+    {
+      "tick": 7,
+      "changes": [
+        {
+          "pos": [
+            3,
+            1,
+            1
+          ],
+          "block": "redstone_lamp[lit=false]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "redstone_lamp[lit=false]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            5
+          ],
+          "block": "redstone_lamp[lit=false]"
+        }
+      ]
+    },
+    {
+      "tick": 9,
+      "changes": [
+        {
+          "pos": [
+            1,
+            1,
+            1
+          ],
+          "block": "lever[face=wall,facing=west,powered=false]"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=side,north=none,power=15,south=none,west=side]"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            5
+          ],
+          "block": "repeater[delay=1,facing=west,locked=false,powered=false]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "redstone_lamp[lit=true]"
+        }
+      ]
+    },
+    {
+      "tick": 10,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            5
+          ],
+          "block": "repeater[delay=1,facing=west,locked=false,powered=true]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            5
+          ],
+          "block": "redstone_lamp[lit=true]"
+        }
+      ]
+    },
+    {
+      "tick": 12,
+      "changes": [
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "air"
+        }
+      ]
+    },
+    {
+      "tick": 13,
+      "changes": [
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "redstone_lamp[lit=true]"
+        }
+      ]
+    },
+    {
+      "tick": 15,
+      "changes": [
+        {
+          "pos": [
+            3,
+            1,
+            1
+          ],
+          "block": "air"
+        }
+      ]
+    },
+    {
+      "tick": 16,
+      "changes": [
+        {
+          "pos": [
+            3,
+            1,
+            1
+          ],
+          "block": "redstone_lamp[lit=false]"
+        }
+      ]
+    },
+    {
+      "tick": 18,
+      "changes": [
+        {
+          "pos": [
+            1,
+            1,
+            3
+          ],
+          "block": "lever[face=floor,facing=north,powered=false]"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=side,north=none,power=0,south=none,west=side]"
+        }
+      ]
+    },
+    {
+      "tick": 19,
+      "changes": [
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "air"
+        }
+      ]
+    },
+    {
+      "tick": 20,
+      "changes": [
+        {
+          "pos": [
+            1,
+            1,
+            3
+          ],
+          "block": "lever[face=floor,facing=north,powered=true]"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=side,north=none,power=15,south=none,west=side]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "redstone_lamp[lit=true]"
+        }
+      ]
+    },
+    {
+      "tick": 21,
+      "changes": [
+        {
+          "pos": [
+            1,
+            1,
+            3
+          ],
+          "block": "lever[face=floor,facing=north,powered=false]"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=side,north=none,power=0,south=none,west=side]"
+        }
+      ]
+    },
+    {
+      "tick": 22,
+      "changes": [
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "redstone_lamp[lit=false]"
+        }
+      ]
+    }
+  ],
+  "startGameTime": 6054,
+  "generated": {
+    "at": "2026-12-02T00:29:32.473Z",
+    "mc": "26.3",
+    "carpet": "none",
+    "oracle": {
+      "name": "gt-oracle",
+      "commit": "1fc0f9ab02f9a9984c79db592223687f51c1d95d",
+      "dataVersion": 5023
+    }
+  }
+}

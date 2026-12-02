@@ -1,0 +1,1083 @@
+{
+  "name": "hand-repeater-ring",
+  "description": "手で組む (全部 tick 0): リピーター 2 つ (遅延を 1 回ずつ回して 2) とダスト 3 つの輪に、RB の隣のダストで給電してから RB を壊す。押さずに動き出すクロックで、t4 から 8 gt の周期で回る",
+  "mcVersion": "26.3",
+  "ticks": 40,
+  "region": {
+    "from": [
+      0,
+      0,
+      0
+    ],
+    "to": [
+      6,
+      2,
+      6
+    ]
+  },
+  "blocks": [
+    {
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        0
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        1
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        2
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        3
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        4
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        5
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        6
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        6
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        6
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        6
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        6
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        5,
+        0,
+        6
+      ],
+      "block": "stone"
+    },
+    {
+      "pos": [
+        6,
+        0,
+        6
+      ],
+      "block": "stone"
+    }
+  ],
+  "inputs": [
+    {
+      "tick": 0,
+      "pos": [
+        3,
+        1,
+        2
+      ],
+      "action": "place",
+      "block": "repeater[delay=1,facing=west,locked=false,powered=false]"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        4,
+        1,
+        2
+      ],
+      "action": "place",
+      "block": "redstone_wire[east=side,north=none,power=0,south=none,west=side]"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        4,
+        1,
+        3
+      ],
+      "action": "place",
+      "block": "redstone_wire[east=none,north=side,power=0,south=side,west=none]"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        3,
+        1,
+        3
+      ],
+      "action": "place",
+      "block": "repeater[delay=1,facing=east,locked=false,powered=false]"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        2,
+        1,
+        3
+      ],
+      "action": "place",
+      "block": "redstone_wire[east=side,north=none,power=0,south=none,west=side]"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        3,
+        1,
+        2
+      ],
+      "action": "use"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        3,
+        1,
+        3
+      ],
+      "action": "use"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        1,
+        1,
+        2
+      ],
+      "action": "place",
+      "block": "redstone_block"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        2,
+        1,
+        2
+      ],
+      "action": "place",
+      "block": "redstone_wire[east=side,north=none,power=15,south=side,west=side]"
+    },
+    {
+      "tick": 0,
+      "pos": [
+        1,
+        1,
+        2
+      ],
+      "action": "break"
+    }
+  ],
+  "expect": [
+    {
+      "tick": 0,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=side,north=none,power=0,south=side,west=none]"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=side,north=side,power=0,south=none,west=none]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            2
+          ],
+          "block": "repeater[delay=2,facing=west,locked=false,powered=false]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            3
+          ],
+          "block": "repeater[delay=2,facing=east,locked=false,powered=false]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=none,north=none,power=0,south=side,west=side]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=none,north=side,power=0,south=none,west=side]"
+        }
+      ]
+    },
+    {
+      "tick": 4,
+      "changes": [
+        {
+          "pos": [
+            3,
+            1,
+            2
+          ],
+          "block": "repeater[delay=2,facing=west,locked=false,powered=true]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=none,north=none,power=15,south=side,west=side]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=none,north=side,power=14,south=none,west=side]"
+        }
+      ]
+    },
+    {
+      "tick": 8,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=side,north=none,power=14,south=side,west=none]"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=side,north=side,power=15,south=none,west=none]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            2
+          ],
+          "block": "repeater[delay=2,facing=west,locked=false,powered=false]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            3
+          ],
+          "block": "repeater[delay=2,facing=east,locked=false,powered=true]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=none,north=none,power=0,south=side,west=side]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=none,north=side,power=0,south=none,west=side]"
+        }
+      ]
+    },
+    {
+      "tick": 12,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=side,north=none,power=0,south=side,west=none]"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=side,north=side,power=0,south=none,west=none]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            2
+          ],
+          "block": "repeater[delay=2,facing=west,locked=false,powered=true]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            3
+          ],
+          "block": "repeater[delay=2,facing=east,locked=false,powered=false]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=none,north=none,power=15,south=side,west=side]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=none,north=side,power=14,south=none,west=side]"
+        }
+      ]
+    },
+    {
+      "tick": 16,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=side,north=none,power=14,south=side,west=none]"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=side,north=side,power=15,south=none,west=none]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            2
+          ],
+          "block": "repeater[delay=2,facing=west,locked=false,powered=false]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            3
+          ],
+          "block": "repeater[delay=2,facing=east,locked=false,powered=true]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=none,north=none,power=0,south=side,west=side]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=none,north=side,power=0,south=none,west=side]"
+        }
+      ]
+    },
+    {
+      "tick": 20,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=side,north=none,power=0,south=side,west=none]"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=side,north=side,power=0,south=none,west=none]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            2
+          ],
+          "block": "repeater[delay=2,facing=west,locked=false,powered=true]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            3
+          ],
+          "block": "repeater[delay=2,facing=east,locked=false,powered=false]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=none,north=none,power=15,south=side,west=side]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=none,north=side,power=14,south=none,west=side]"
+        }
+      ]
+    },
+    {
+      "tick": 24,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=side,north=none,power=14,south=side,west=none]"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=side,north=side,power=15,south=none,west=none]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            2
+          ],
+          "block": "repeater[delay=2,facing=west,locked=false,powered=false]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            3
+          ],
+          "block": "repeater[delay=2,facing=east,locked=false,powered=true]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=none,north=none,power=0,south=side,west=side]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=none,north=side,power=0,south=none,west=side]"
+        }
+      ]
+    },
+    {
+      "tick": 28,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=side,north=none,power=0,south=side,west=none]"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=side,north=side,power=0,south=none,west=none]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            2
+          ],
+          "block": "repeater[delay=2,facing=west,locked=false,powered=true]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            3
+          ],
+          "block": "repeater[delay=2,facing=east,locked=false,powered=false]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=none,north=none,power=15,south=side,west=side]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=none,north=side,power=14,south=none,west=side]"
+        }
+      ]
+    },
+    {
+      "tick": 32,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=side,north=none,power=14,south=side,west=none]"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=side,north=side,power=15,south=none,west=none]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            2
+          ],
+          "block": "repeater[delay=2,facing=west,locked=false,powered=false]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            3
+          ],
+          "block": "repeater[delay=2,facing=east,locked=false,powered=true]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=none,north=none,power=0,south=side,west=side]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=none,north=side,power=0,south=none,west=side]"
+        }
+      ]
+    },
+    {
+      "tick": 36,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=side,north=none,power=0,south=side,west=none]"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=side,north=side,power=0,south=none,west=none]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            2
+          ],
+          "block": "repeater[delay=2,facing=west,locked=false,powered=true]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            3
+          ],
+          "block": "repeater[delay=2,facing=east,locked=false,powered=false]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=none,north=none,power=15,south=side,west=side]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=none,north=side,power=14,south=none,west=side]"
+        }
+      ]
+    },
+    {
+      "tick": 40,
+      "changes": [
+        {
+          "pos": [
+            2,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=side,north=none,power=14,south=side,west=none]"
+        },
+        {
+          "pos": [
+            2,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=side,north=side,power=15,south=none,west=none]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            2
+          ],
+          "block": "repeater[delay=2,facing=west,locked=false,powered=false]"
+        },
+        {
+          "pos": [
+            3,
+            1,
+            3
+          ],
+          "block": "repeater[delay=2,facing=east,locked=false,powered=true]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            2
+          ],
+          "block": "redstone_wire[east=none,north=none,power=0,south=side,west=side]"
+        },
+        {
+          "pos": [
+            4,
+            1,
+            3
+          ],
+          "block": "redstone_wire[east=none,north=side,power=0,south=none,west=side]"
+        }
+      ]
+    }
+  ],
+  "startGameTime": 6218,
+  "generated": {
+    "at": "2026-12-02T00:29:32.473Z",
+    "mc": "26.3",
+    "carpet": "none",
+    "oracle": {
+      "name": "gt-oracle",
+      "commit": "1fc0f9ab02f9a9984c79db592223687f51c1d95d",
+      "dataVersion": 5023
+    }
+  }
+}
