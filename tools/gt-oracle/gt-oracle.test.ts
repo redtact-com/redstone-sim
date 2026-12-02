@@ -5,12 +5,14 @@ import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  buildDatapack, buildPlan, definitionsDir, FROZEN_RULES, harnessDefinitionsDir, resolveDefinition, unsupported,
+  buildDatapack, buildPlan, COMMAND_ACTIONS, definitionsDir, definitionsIn, FROZEN_RULES, harnessDefinitionsDir, resolveDefinition,
+  SUPPORTED_ACTIONS, unsupported,
   type Definition,
 } from './gen-datapack.js'
 import { fixtureText, resultToFixture, type OracleResult } from './to-fixture.js'
 import { diffAgainstBaseline, diffRuns, formatBaselineReport, rawBoards } from './compare.js'
 import { extractedProblems, KNOWN_SERVER_SHA1, parseBundleList } from './fetch-jar.js'
+import { handDef, handInputs, handResult } from './hand-sample.js'
 import { repoRoot, type Provenance, type RunProvenance } from './provenance.js'
 import type { Fixture } from '../../packages/sim/test/fixture-runner.js'
 
@@ -86,6 +88,52 @@ describe('O1 で撮れない定義を先に止める', () => {
   })
 })
 
+describe('--dir (リポに置かない定義)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gt-dir-'))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  for (const name of ['zz-b', 'zz-a']) writeFileSync(join(dir, `${name}.json`), JSON.stringify({ ...handDef, name }))
+  // リポにもある名前でも、フォルダの物を使う
+  writeFileSync(join(dir, 'lamp-off-delay.json'), JSON.stringify({ ...lamp.def, ticks: 3 }))
+  writeFileSync(join(dir, 'memo.txt'), 'x')
+
+  it('フォルダの定義を、名前の順に全部読む。名前を渡せば、その順に読む', () => {
+    expect(definitionsIn(dir).map(d => [d.def.name, d.source])).toEqual(
+      ['lamp-off-delay', 'zz-a', 'zz-b'].map(n => [n, `--dir/${n}.json`]))
+    expect(definitionsIn(dir, ['zz-b', 'lamp-off-delay']).map(d => [d.def.name, d.def.ticks])).toEqual([['zz-b', 8], ['lamp-off-delay', 3]])
+  })
+  it('無い名前・name の違う物・空のフォルダは止める', () => {
+    // フォルダに無ければ、リポにあっても使わない
+    expect(() => definitionsIn(dir, ['lever-wire-lamp'])).toThrow('定義が無い')
+    const other = join(dir, 'sub')
+    mkdirSync(other)
+    expect(() => definitionsIn(other)).toThrow('に定義が無い')
+    writeFileSync(join(other, 'zz-c.json'), JSON.stringify(handDef))
+    expect(() => definitionsIn(other)).toThrow('name が hand-sample でファイル名と違う')
+  })
+})
+
+describe('入力の種類', () => {
+  it('コマンドと、プレイヤーの操作', () => {
+    expect([...COMMAND_ACTIONS].sort()).toEqual(['item', 'kill', 'setblock', 'summon'])
+    expect([...SUPPORTED_ACTIONS].filter(a => !COMMAND_ACTIONS.has(a)).sort()).toEqual(['break', 'place', 'use'])
+  })
+})
+
+describe('起動コード (java)', () => {
+  const dir = join(definitionsDir, '..', 'java', 'gtoracle')
+  const java = readdirSync(dir).map(f => readFileSync(join(dir, f), 'utf-8')).join('\n')
+  // GameTestHelper の置く・壊すの手助けは、実機のプレイヤーの経路と違う (docs/vanilla の 04 §8)
+  it('GameTestHelper の置く・壊すの手助けを呼ばない', () => {
+    expect(java.match(/\bhelper\s*\.\s*(placeAt|placeBlock|destroyBlock|useBlock)\b/g)).toBeNull()
+    // 形が変わって、上の式が何も見なくなったら気づけるように
+    expect(java.match(/\bhelper\s*\.\s*makeMockServerPlayer\b/g)).toHaveLength(3)
+  })
+  it('置くのは use と同じ入口、壊すのは破壊の入口を、偽プレイヤーの gameMode から呼ぶ', () => {
+    expect(java.match(/\.gameMode\.useItemOn\(/g)).toHaveLength(2)
+    expect(java.match(/\.gameMode\.destroyBlock\(/g)).toHaveLength(1)
+  })
+})
+
 describe('データパック', () => {
   const plan = buildPlan('26.3', [lamp])
   const pack = buildDatapack(121, plan.maxTicks)
@@ -158,6 +206,12 @@ describe('run.sh', () => {
     expect(sh.split('docker run')).toHaveLength(3)
     for (const r of runs) expect(r).toMatch(/^ *docker run "\$\{DOCKER_ARGS\[@\]\}" -w \S+ "\$IMAGE" \\\n$/)
   })
+  it('--dir は、出どころと定義の両方に渡す', () => {
+    const dir = '${DIR_ARGS[@]+"${DIR_ARGS[@]}"}'
+    expect(/^.*\/provenance\.ts" decide .*$/m.exec(sh)![0]).toContain(` ${dir} --out "$PROVENANCE"`)
+    expect(/^.*\/gen-datapack\.ts" .*$/m.exec(sh)![0]).toContain(` ${dir} `)
+    expect(sh.split(dir)).toHaveLength(3)
+  })
   it('採取系の commit と日時は、jar を取る前に 1 回だけ決め、run ごとに書く', () => {
     const at = (s: string) => { expect(sh.split(s), s).toHaveLength(2); return sh.indexOf(s) }
     expect(at('/provenance.ts" decide')).toBeLessThan(at('/fetch-jar.ts"'))
@@ -183,6 +237,17 @@ describe('画面からの入口', { timeout: 60_000 }, () => {
     expect(p.problems).toContain('Java のイメージを替えている: x')
     expect(r.stdout).toContain('    この run は conformance に置けない: Java のイメージを替えている: x\n')
   })
+  it('provenance.ts decide は、--dir があれば problems に書く (フォルダの場所は書かない)', () => {
+    const path = join(dir, 'decided-dir.json')
+    const r = main('provenance.ts', 'decide', '--version', '26.3', '--image', 'x', '--default-image', 'x', '--dir', dir, '--out', path)
+    expect(r.status, r.stderr).toBe(0)
+    expect(readJson<Provenance>(path).problems).toContain('--dir で撮った (定義がリポの物でない)')
+    expect(readFileSync(path, 'utf-8')).not.toContain(dir)
+    expect(readJson<Provenance>(out).problems.join()).not.toContain('--dir')
+    expect(main('provenance.ts', 'decide', '--version', '26.3', '--image', 'x', '--default-image', 'x', '--out', path, '--dir')).toMatchObject({
+      status: 1, stderr: expect.stringContaining('--dir が無い'),
+    })
+  })
   it('provenance.ts stamp は、決めた物をそのまま写し、起動ごとの番号を足す', () => {
     for (const run of runs) {
       mkdirSync(join(run, 'results'), { recursive: true })
@@ -198,6 +263,21 @@ describe('画面からの入口', { timeout: 60_000 }, () => {
   it('provenance.ts は、引数が足りなければ終了コード 1', () => {
     expect(main('provenance.ts', 'decide', '--version', '26.3')).toMatchObject({ status: 1, stderr: expect.stringContaining('--image が無い') })
     expect(main('provenance.ts', 'other')).toMatchObject({ status: 1, stderr: expect.stringContaining('使い方') })
+  })
+  it('gen-datapack.ts は、--dir のフォルダの定義だけを使い、名前も --dir も無ければ止まる', () => {
+    const defs = join(dir, 'defs')
+    mkdirSync(defs)
+    for (const name of ['zz-a', 'zz-b']) {
+      writeFileSync(join(defs, `${name}.json`), JSON.stringify({ ...handDef, name, inputs: [{ ...handDef.inputs[0], hand: { ...handDef.inputs[0].hand, face: name } }] }))
+    }
+    const run = (...args: string[]) => main('gen-datapack.ts', '--run', join(dir, 'gen'), ...args)
+    const bad = (name: string) => `  ${name}: tick 0 の place [1,1,1]: hand.face が 6 方向の名前でない\n`
+    // jar の無い CI でも、定義を読んで形を見る所までは動く
+    expect(run('--dir', defs)).toMatchObject({ status: 1, stderr: `O1 で撮れない定義がある:\n${bad('zz-a')}${bad('zz-b')}` })
+    expect(run('--dir', defs, 'zz-b')).toMatchObject({ status: 1, stderr: `O1 で撮れない定義がある:\n${bad('zz-b')}` })
+    expect(run('--dir', defs, 'lever-wire-lamp').stderr).toContain('定義が無い')
+    expect(run('zz-a').stderr).toContain('定義が無い: zz-a')
+    expect(run()).toMatchObject({ status: 1, stderr: expect.stringContaining('使い方') })
   })
   it('place-fixture.ts は、引数なしなら終了コード 2、置けない run なら 1', () => {
     expect(main('place-fixture.ts')).toMatchObject({ status: 2, stdout: '', stderr: expect.stringContaining('使い方') })
@@ -267,6 +347,22 @@ describe('結果を fixture の形に写す', () => {
     expect(fixture).not.toHaveProperty('skipReason')
     expect(fixture.expect).toEqual(baseline121.expect)
     expect(() => resultToFixture({ ...def, scheduled: [] } as typeof def, fakeResult(), meta)).toThrow('知らない欄')
+  })
+  it('置く・壊すは、撮る側の欄と断られた place を外して写す', () => {
+    const plan = buildPlan('26.3', [{ def: handDef, source: 'x' }]).fixtures[0]
+    const { fixture, settle } = resultToFixture(plan, handResult(1000), meta)
+    expect(settle).toEqual([])
+    expect(fixture.inputs).toEqual(handInputs)
+    expect(fixtureText(fixture)).not.toMatch(/"(hand|on|face|hit|item|yaw|pitch|sneak|result|before|mode)":/)
+  })
+  it('置く・壊すの記録が期待と違えば、写さない', () => {
+    const plan = buildPlan('26.3', [{ def: handDef, source: 'x' }]).fixtures[0]
+    const result = handResult(1000)
+    result.inputs[0] = { ...result.inputs[0], handEmpty: false }
+    expect(() => resultToFixture(plan, result, meta)).toThrow('hand-sample: 置く・壊すの記録が、定義の期待と違う:\n  tick 0 の place [1,1,1]: 戻りは Success だが、手の物が減っていない')
+    const broken = handResult(1000)
+    broken.inputs[5] = { ...broken.inputs[5], before: 'minecraft:air' }
+    expect(() => resultToFixture(plan, broken, meta)).toThrow('hand-sample: 置く・壊すの記録が、定義の期待と違う:\n  tick 2 の break [1,1,1]: 壊す前が air')
   })
   it('settle 後が定義と違えば座標つきで返す', () => {
     const r = fakeResult()

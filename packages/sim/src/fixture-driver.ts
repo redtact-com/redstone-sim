@@ -39,9 +39,11 @@ export interface FixtureInput {
    *              実機側は scarpet で中身を作り `/item replace` で確定させる。
    * 'tp'       … 実機で fake player を動かす。**sim にエンティティは無いので no-op**
    *              (13 §2 の境界)。プレイヤーが動いた結果のブロック変化だけを突き合わせる。
+   * 'place'・'break' … プレイヤーの設置と破壊 (#458)。**26.3 のオラクル (conformance/26.3) だけ**にあり、
+   *              sim は持たない (流すと例外で止まる)。place の `block` は、置いた直後に読み直した状態。
    */
-  action: 'use' | 'step' | 'setblock' | 'summon' | 'kill' | 'item' | 'container' | 'tp' | 'lectern'
-  /** action='setblock' で置く blockstate 文字列 ('air' 可) */
+  action: 'use' | 'step' | 'setblock' | 'summon' | 'kill' | 'item' | 'container' | 'tp' | 'lectern' | 'place' | 'break'
+  /** action='setblock' で置く blockstate 文字列 ('air' 可)。action='place' では置いた後の状態 */
   block?: string
   /** action='item': 入れるアイテム ID (`minecraft:` 省略可)。空にすると空スロット */
   item?: string
@@ -267,8 +269,11 @@ export function applyFixtureInputsAt(
       // kill … 実機ではカートを消す操作。sim は折衷モデル (トリガ時に持続 gt を予約し、
       //         実行時に「もう乗っていない」とみなして OFF) なので何もしない
       // summon … 1 tick 遅れて適用済み (上のループ)。ここでは何もしない
-    } else {
+    } else if (input.action === 'use' || input.action === 'step') {
       world.activateBlock(input.pos[0], input.pos[1], input.pos[2])
+    } else {
+      // 知らない入力を「使う」として流すと、違う操作のまま一致してしまう (#458)
+      throw new Error(`対応していない入力: ${input.action} (tick ${input.tick} の ${input.pos.join(',')})`)
     }
   }
   return inputs

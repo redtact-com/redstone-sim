@@ -2,6 +2,7 @@
 // オラクルのデータパックと実行の計画を作業フォルダに作る (docs/research/18 §4.1 の 3)。
 //
 // 使い方: npx tsx tools/gt-oracle/gen-datapack.ts --run <作業フォルダ> [--version 26.3] <fixture名> [...]
+//         npx tsx tools/gt-oracle/gen-datapack.ts --run <作業フォルダ> [--version 26.3] --dir <フォルダ> [<fixture名> ...]
 //
 // 作る物 (どれも自分で書いた中身。<作業フォルダ> は tools/gt-oracle/work/ の下):
 //   packs/gt_oracle/pack.mcmeta                          … データパックの版は jar の version.json の pack_version
@@ -11,6 +12,9 @@
 //
 // 定義の探し方: tools/gt-oracle/definitions/<名前>.json → tools/mc-harness/fixtures/<名前>.json の順。
 // 形は今のハーネスの定義と同じ (R18 §7.1)。player は読まない (視線の計算が無いので要らない)。
+// 置く・壊す (place・break) は、撮る側の欄 hand を持つ (hand.ts)。
+// --dir は、そのフォルダの定義だけを使う (名前を省けば全部)。リポに置かない定義 (乱数など) を撮るためで、
+// その run は conformance に置けない (provenance.ts)。
 //
 // O1 で写していない物は、起動する前にここで止める (撮れたことにしない):
 //   - action の step・container・tp・lectern、書見台の本 (lectern)
@@ -18,12 +22,13 @@
 //   - trustAuthored と見えない状態 (scheduled・comparators・cooldowns) の注入 (O4)
 // ============================================================
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { attachedSupportPos } from '../mc-harness/runner/capture.js'
 import type { Fixture } from '../../packages/sim/test/fixture-runner.js'
 import { gtDir, jarDir } from './fetch-jar.js'
+import { handProblems, type DefinitionInput } from './hand.js'
 
 export const NAMESPACE = 'gt_oracle'
 export const FUNCTION = 'drive'
@@ -42,8 +47,8 @@ const BUDGET_TICKS = 100_000_000
 const WALL_MS_PER_FIXTURE = 60_000
 const WALL_MS_SLACK = 120_000
 
-/** 撮る定義。今のハーネスの定義と同じ形 (expect が無い Fixture) */
-export type Definition = Omit<Fixture, 'expect'> & { player?: unknown }
+/** 撮る定義。今のハーネスの定義と同じ形 (expect が無い Fixture)。inputs は、撮る側の欄 hand を持てる */
+export type Definition = Omit<Fixture, 'expect' | 'inputs'> & { inputs: DefinitionInput[]; player?: unknown }
 
 export interface ResolvedDefinition {
   def: Definition
@@ -64,7 +69,22 @@ export function resolveDefinition(name: string, root: string = repoRoot): Resolv
   throw new Error(`定義が無い: ${name} (tools/gt-oracle/definitions/ と tools/mc-harness/fixtures/ を見た)`)
 }
 
-export const SUPPORTED_ACTIONS: ReadonlySet<string> = new Set(['use', 'setblock', 'summon', 'kill', 'item'])
+/** --dir のフォルダの定義。名前を省けば、名前の順に全部 */
+export function definitionsIn(dir: string, names: readonly string[] = []): ResolvedDefinition[] {
+  const files = names.length > 0 ? names.map(n => `${n}.json`) : readdirSync(dir).filter(f => f.endsWith('.json')).sort()
+  if (files.length === 0) throw new Error(`${dir} に定義が無い`)
+  return files.map(f => {
+    const path = join(dir, f)
+    if (!existsSync(path)) throw new Error(`定義が無い: ${path}`)
+    const def = JSON.parse(readFileSync(path, 'utf-8')) as Definition
+    if (`${def.name}.json` !== f) throw new Error(`${path}: name が ${def.name} でファイル名と違う`)
+    return { def, source: `--dir/${f}` }
+  })
+}
+
+/** コマンドの入力。同じ tick では、プレイヤーの操作 (use・place・break) より先に書く */
+export const COMMAND_ACTIONS: ReadonlySet<string> = new Set(['setblock', 'summon', 'kill', 'item'])
+export const SUPPORTED_ACTIONS: ReadonlySet<string> = new Set(['use', 'place', 'break', ...COMMAND_ACTIONS])
 
 /** O1 で撮れない所を並べる。空なら撮れる */
 export function unsupported(def: Definition): string[] {
@@ -76,6 +96,7 @@ export function unsupported(def: Definition): string[] {
       out.push(`tick ${input.tick} の setblock ${input.block} は支えブロックの更新の写し方が決まっていない (O2)`)
     }
   }
+  out.push(...handProblems(def))
   if (def.blocks.some(b => b.lectern !== undefined)) out.push('書見台の本 (lectern) はまだ写していない (O2)')
   if (def.trustAuthored) out.push('trustAuthored と見えない状態の注入はまだ写していない (O4)')
   if (def.scheduled?.length || def.comparators?.length || def.cooldowns?.length) {
@@ -154,8 +175,8 @@ export function packFormatOf(versionJson: { pack_version: { data_major: number }
   return versionJson.pack_version.data_major
 }
 
-export function writeRun(runDir: string, version: string, names: readonly string[]): Plan {
-  const defs = names.map(n => resolveDefinition(n))
+export function writeRun(runDir: string, version: string, names: readonly string[], dir?: string): Plan {
+  const defs = dir === undefined ? names.map(n => resolveDefinition(n)) : definitionsIn(dir, names)
   const problems = defs.flatMap(({ def }) => unsupported(def).map(p => `${def.name}: ${p}`))
   if (problems.length > 0) throw new Error(`O1 で撮れない定義がある:\n  ${problems.join('\n  ')}`)
 
@@ -179,18 +200,20 @@ function main(): void {
   const args = process.argv.slice(2)
   let runDir: string | undefined
   let version = '26.3'
+  let dir: string | undefined
   const names: string[] = []
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--run') runDir = args[++i]
     else if (args[i] === '--version') version = args[++i]
+    else if (args[i] === '--dir') dir = args[++i]
     else names.push(args[i])
   }
-  if (!runDir || names.length === 0) {
-    console.error('使い方: npx tsx tools/gt-oracle/gen-datapack.ts --run <作業フォルダ> [--version 26.3] <fixture名> [...]')
+  if (!runDir || (names.length === 0 && dir === undefined)) {
+    console.error('使い方: npx tsx tools/gt-oracle/gen-datapack.ts --run <作業フォルダ> [--version 26.3] <fixture名> [...] | --dir <フォルダ> [<fixture名> ...]')
     process.exit(1)
   }
   mkdirSync(runDir, { recursive: true })
-  const plan = writeRun(runDir, version, names)
+  const plan = writeRun(runDir, version, names, dir)
   console.log(`==> データパックと計画を書いた: ${plan.fixtures.length} 本 (時間の上限 ${plan.wallLimitMs / 1000} 秒)`)
 }
 
