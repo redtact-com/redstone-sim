@@ -609,7 +609,7 @@ updateNeighborsInFront が呼ばれる契機の一覧:
 プレイヤーがアイテムで置く場合の順 (BlockItem の流れの全体は → 04_set-block-and-updates.md §4.13):
 
 1. 置く状態を決める。FACING はプレイヤーの水平の向きの逆。リピーターは、その場で isLocked を読んで LOCKED を決める。POWERED は false。足場が無い (canSurvive が偽) なら置けない [26.3 読解: BlockItem#canPlace]。
-   **DELAY はいつも既定の 1** である。置く状態は「既定の状態の FACING と LOCKED だけを差し替えた物」で、DELAY と POWERED には触れない。コンパレーターの MODE も既定の compare のままである (ComparatorBlock は getStateForPlacement を上書きせず、DiodeBlock の物を使う。変えるのは FACING だけで、POWERED も偽のまま。手元の 26.3 で 4 向きとも mode=compare・powered=false で置かれた。2026-12-01。#458 の見直しの中で撮った。fixture はまだコミットされていない (#458 の PR の 10 本にコンパレーターは無い))。
+   **DELAY はいつも既定の 1** である。置く状態は「既定の状態の FACING と LOCKED だけを差し替えた物」で、DELAY と POWERED には触れない。コンパレーターの MODE も既定の compare のままである (ComparatorBlock は getStateForPlacement を上書きせず、DiodeBlock の物を使う。変えるのは FACING だけで、POWERED も偽のまま。手元の 26.3 で 4 向きとも mode=compare・powered=false で置かれた。2026-12-01。#458 の見直しの中で撮った。fixture はまだコミットされていない (#458 で置き場に入れた手で組む 11 本 (conformance/26.3 の hand-*) にコンパレーターは無い))。
 2. flag 11 (1 + 2 + 8) で書く [26.3 読解: BlockItem#placeBlock]。
    1. onPlace → 前方更新 (§4.12)。この時点でコンパレーターの BlockEntity はまだ無い。
    2. コンパレーターなら BlockEntity を作る (値 0)。
@@ -1021,7 +1021,7 @@ vanilla と同じ単位で切ると、差分を追いやすい。
 
 - 目的: プレイヤーの設置だけが 1 gt の予約を積むこと。
 - 配置: 入力がすでに ON の位置へ、(a) 偽プレイヤーがリピーター (delay 4) を置く、(b) /setblock で置く。(a) はプレイヤーの設置を撮る入力が要る (→ 04 §8 の「プレイヤーの設置と破壊を撮る手段」)。
-  (a) の delay 4 は、状態の成分 (block_state の delay = 4) を付けたアイテムで置く (§4.13)。成分の無いアイテムで置けば delay 1 になり、1 gt の予約と delay × 2 = 2 gt の差は 1 gt しか無いが、置いた次の tick の盤面で見分けられる。(a) は、手元の 26.3 で delay 1 のアイテムで撮り、1 gt 後に ON になった (redstone-engine の試作で、この予約を delay × 2 gt にする誤りを入れると、t1 で 26.3 と食い違う。2026-12-01。fixture は #458 の PR の hand-block-then-repeater)。delay 1 では「delay に関係なく 1 gt」までは示せないので、残るのは、(a) の delay 4 (成分つき) と、(b) の /setblock である (手元の 26.3 で予約を読むと、delay = 4 の成分つきのアイテムでも残り 1 gt・優先度 0、/setblock では予約なしだった。2026-12-01。fixture はまだコミットされていない)。
+  (a) の delay 4 は、状態の成分 (block_state の delay = 4) を付けたアイテムで置く (§4.13)。成分の無いアイテムで置けば delay 1 になり、1 gt の予約と delay × 2 = 2 gt の差は 1 gt しか無いが、置いた次の tick の盤面で見分けられる。(a) は、手元の 26.3 で delay 1 のアイテムで撮り、1 gt 後に ON になった (redstone-engine の試作で、この予約を delay × 2 gt にする誤りを入れると、t1 で 26.3 と食い違う。2026-12-01。fixture は conformance/26.3/hand-block-then-repeater.json)。delay 1 では「delay に関係なく 1 gt」までは示せないので、残るのは、(a) の delay 4 (成分つき。今の採取系は成分を付けられない。04 §8 の「入力の種類」) と、(b) の /setblock である (手元の 26.3 で予約を読むと、delay = 4 の成分つきのアイテムでも残り 1 gt・優先度 0、/setblock では予約なしだった。2026-12-01。fixture はまだコミットされていない)。
 - 観測: POWERED が true になる gt。
 - 期待の要点: (a) 設置の 1 gt 後 (delay に関係なく)。(b) 近隣更新が来るまで OFF のまま。来たら delay × 2 gt 後。
 
