@@ -13,9 +13,9 @@
 // 手順を読むのは名前と欄だけで、name の形と ticks の値は見ない (縮める台本が -cut・-full・-rN-M の名前と短い ticks を渡す)。
 // ============================================================
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { parseMcState } from '@redstone/sim'
 import { normalizeState } from '../mc-harness/runner/generate.js'
 import { unsupported, type Definition, type PlanFixture } from './gen-datapack.js'
@@ -141,12 +141,18 @@ const isDir = (p: string): boolean => existsSync(p) && statSync(p).isDirectory()
 /** 定義の字。1 本 1 ファイル */
 export const definitionText = (def: Definition): string => JSON.stringify(def, null, 2) + '\n'
 
-/** 手順のフォルダを定義のフォルダへ写す。同じ名前の定義があれば書き直す (同じ束を流し直す時に、前の定義を撮らないため) */
+/**
+ * 手順のフォルダを定義のフォルダへ写す。同じ名前の定義は書き直す (流し直しで止まらないため。replay.ts は定義のフォルダを先に作ってから呼ぶ)。
+ * 写さなかった本と手順の無い名前の前の定義は消さない。手順か道具を変えて流し直す時は、空の定義のフォルダへ写す
+ * (replay.ts なら束を作り直す。<束>/F も残るため)
+ */
 export function copyProcedures(procDir: string, defDir: string): FromEngineResult {
   if (!isDir(procDir)) return { code: 2, out: [], err: [USAGE, `手順のフォルダが無い: ${procDir}`], written: [] }
   if (existsSync(defDir) && !isDir(defDir)) return { code: 2, out: [], err: [USAGE, `定義のフォルダがフォルダでない: ${defDir}`], written: [] }
   const files = readdirSync(procDir).filter(f => f.endsWith('.json')).sort()
   if (files.length === 0) return { code: 2, out: [], err: [USAGE, `手順のフォルダに手順が無い: ${procDir}`], written: [] }
+  // 同じフォルダへ写すと、手順を定義で上書きする (束の P は出し直さない)
+  if (existsSync(defDir) && realpathSync(defDir) === realpathSync(procDir)) return { code: 2, out: [], err: [USAGE, `手順のフォルダと定義のフォルダが同じ: ${defDir}`], written: [] }
   mkdirSync(defDir, { recursive: true })
   const err: string[] = []
   const written: string[] = []
@@ -155,9 +161,14 @@ export function copyProcedures(procDir: string, defDir: string): FromEngineResul
     const name = f.slice(0, -'.json'.length)
     let proc: unknown
     try { proc = JSON.parse(readFileSync(join(procDir, f), 'utf-8')) } catch { proc = undefined }
-    const r = proc === undefined ? { reasons: ['JSON が読めない'] } : fromProcedure(proc, name)
+    let r: ReturnType<typeof fromProcedure>
+    // 壊れた手順 (pos が null など) で例外になっても、その 1 本だけを写さずに続ける
+    try { r = proc === undefined ? { reasons: ['JSON が読めない'] } : fromProcedure(proc, name) } catch (e) {
+      r = { reasons: [`写せない形 (${e instanceof Error ? `${e.name}: ${e.message}` : String(e)})`] }
+    }
     if ('reasons' in r) {
-      err.push(`${name}: ${r.reasons.join(' / ')}`)
+      // 1 本 1 行 (縮める台本の reasonsFrom は、行の頭の名前で拾う)
+      err.push(`${name}: ${r.reasons.join(' / ')}`.replace(/\s*\n\s*/g, ' '))
       // 本数は、理由の頭 (座標と状態を除いた字) で数える
       for (const k of new Set(r.reasons.map(reasonKind))) count.set(k, (count.get(k) ?? 0) + 1)
       continue
@@ -176,8 +187,12 @@ const reasonKind = (r: string): string => r.replace(/^tick \S+ の \S+ \S+: /, '
 // ─── 埋める出し方 ──────────────────────────────────────────────────
 
 const HAND_ORDER = ['on', 'face', 'item', 'hit', 'yaw', 'pitch', 'sneak', 'result', 'before', 'mode']
-const ordered = <T extends object>(hand: T): T =>
-  Object.fromEntries(HAND_ORDER.filter(k => k in hand).map(k => [k, (hand as Record<string, unknown>)[k]])) as T
+/** hand の欄を README の表の順に並べる。表に無い欄は捨てずに後ろへ残す */
+const ordered = <T extends object>(hand: T): T => {
+  const h = hand as Record<string, unknown>
+  const keys = [...HAND_ORDER.filter(k => k in h), ...Object.keys(h).filter(k => !HAND_ORDER.includes(k))]
+  return Object.fromEntries(keys.map(k => [k, h[k]])) as T
+}
 
 /**
  * 撮った 1 本から、期待を埋めた定義を作る。place は result を Success に、block を読み直した状態の全部の値に、
@@ -186,10 +201,16 @@ const ordered = <T extends object>(hand: T): T =>
  */
 export function fillDefinition(def: PlanFixture, result: Parameters<typeof resultProblems>[1], summary: Parameters<typeof resultProblems>[2]): { def: Definition } | { reasons: string[] } {
   const problems = resultProblems(def, result, summary).map(p => p.replace(`${def.name}: `, ''))
-  if (problems.length > 0 || !result) return { reasons: problems.length > 0 ? problems : ['結果が無い'] }
+  if (!result) return { reasons: problems.length > 0 ? problems : ['結果が無い'] }
   const records = result.inputs
-  const refused = def.inputs.flatMap((i, k) => (i.action === 'place' && records[k].result !== 'Success' ? [`tick ${i.tick} の place ${JSON.stringify(i.pos)} が断られた (${String(records[k].result)})`] : []))
-  if (refused.length > 0) return { reasons: refused.map(r => `${r}。断られた手を落としてから撮り直す`) }
+  // 記録の数と並びが定義と同じ時だけ、記録を手と対にできる。ほかの理由があっても、断られた手を一緒に出す
+  const key = (x: { tick?: unknown; action?: unknown; pos?: unknown }): string => JSON.stringify([x.tick, x.action, x.pos])
+  const aligned = records.length === def.inputs.length && def.inputs.every((i, k) => key(i) === key(records[k]))
+  const refused = !aligned ? [] : def.inputs.flatMap((i, k) => (i.action === 'place' && records[k].result !== 'Success'
+    ? [`tick ${i.tick} の place ${JSON.stringify(i.pos)} が断られた (${String(records[k].result)})。断られた手を落としてから撮り直す`] : []))
+  const reasons = [...problems, ...refused]
+  if (!aligned && problems.length === 0) reasons.push('入力の記録の数か並びが、定義と違う')
+  if (reasons.length > 0) return { reasons }
   const inputs = def.inputs.map((i, k): DefinitionInput => {
     const r = records[k]
     if (i.action === 'place') {
@@ -217,7 +238,7 @@ export function fillRun(runDir: string, defDir: string, names: readonly string[]
   const filled: Definition[] = []
   for (const def of picked) {
     const r = fillDefinition(def, results.get(def.name), summary)
-    if ('reasons' in r) err.push(`${def.name}: ${r.reasons.join(' / ')}`)
+    if ('reasons' in r) err.push(`${def.name}: ${r.reasons.join(' / ')}`.replace(/\s*\n\s*/g, ' '))
     else if (existsSync(join(defDir, `${def.name}.json`))) err.push(`${def.name}: 同じ名前の定義がもうある (書き直さない)`)
     else filled.push(r.def)
   }
@@ -237,7 +258,16 @@ export function run(args: readonly string[]): FromEngineResult {
   return copyProcedures(args[0], args[1])
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+/** 命令として呼ばれたか。リンクを通した道筋で呼んでも真にする (偽だと、何もせずに終了コード 0 で終わる) */
+function isMain(): boolean {
+  try {
+    return process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+  } catch {
+    return false
+  }
+}
+
+if (isMain()) {
   const r = run(process.argv.slice(2))
   for (const l of r.out) console.log(l)
   for (const l of r.err) console.error(l)

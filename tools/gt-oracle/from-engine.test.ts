@@ -1,12 +1,14 @@
 import { afterAll, describe, it, expect } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { checkCommitted, outOfSimCell, TABLE_HEADER, type CommittedContext } from './committed.js'
 import { copyProcedures, placeOf, run } from './from-engine.js'
 import { buildPlan, resolveDefinition, unsupported, type Definition } from './gen-datapack.js'
 import { handDef, handResult } from './hand-sample.js'
-import { engineInputs, localOnly, type DefinitionInput } from './hand.js'
+import { engineInputs, localOnly, type DefinitionInput, type InputRecord, type PlaceHand } from './hand.js'
+import { repoRoot } from './provenance.js'
 import { fixtureText, resultToFixture, type OracleResult, type OracleRunSummary } from './to-fixture.js'
 
 // rse gen の手順を定義へ写す道具 (PR #460 の方針 §6・redstone-engine の docs/random-circuits.md §1) を、手で書いた手順と run で回す。
@@ -143,6 +145,8 @@ describe('手順のフォルダを写す', () => {
       // 押すマスが範囲の外 (撮る前の形の検査で止まる物)
       procedure('rest-0-00007', [{ tick: 1, pos: [4, 2, 4], action: 'place', block: 'lever[face=ceiling,facing=north,powered=false]' }]),
       procedure('rest-0-00008', [{ tick: 1, pos: [4, 1, 4], action: 'setblock', block: 'stone' }]),
+      (({ description: _d, ...p }) => p)(procedure('rest-0-00011', inputs)),
+      procedure('rest-0-00012', [{ tick: 1, pos: [4, 1, 4], action: 'use', block: 'stone' }]),
     ])
     writeFileSync(join(P, 'rest-0-00010.json'), '{ 読めない')
     writeFileSync(join(P, 'rest-0-00005.json'), JSON.stringify(procedure('rest-0-00009', inputs)))
@@ -159,8 +163,10 @@ describe('手順のフォルダを写す', () => {
       'rest-0-00007: tick 1 の place [4,2,4]: hand.on が範囲の外',
       'rest-0-00008: tick 1 の setblock [4,1,4]: 写さない action',
       'rest-0-00010: JSON が読めない',
+      'rest-0-00011: 欄が無い description',
+      'rest-0-00012: tick 1 の use [4,1,4]: 欄が tick・pos・action・block (tick・pos・action のはず)',
     ])
-    expect(r.out[0]).toBe('9 本のうち、写した 1 本・写さなかった 8 本')
+    expect(r.out[0]).toBe('11 本のうち、写した 1 本・写さなかった 10 本')
     expect(r.out).toContain('  1 本: repeater の delay が 1 でない')
     expect(r.out).toContain('  1 本: 表に無いブロック observer')
   })
@@ -183,6 +189,50 @@ describe('手順のフォルダを写す', () => {
     expect(r.code).toBe(0)
     expect(r.written).toEqual([...names].sort())
     expect(readJson<Definition>(join(D, 'live-61-00249-cut.json')).ticks).toBe(1)
+  })
+
+  it('理由が 2 つあっても、標準エラーは 1 本 1 行 (縮める台本の reasonsFrom は、行の頭の名前で拾い、改行の後を落とす)', () => {
+    const [P, D] = [fresh(), fresh()]
+    writeProcedures(P, [procedure('live-0-00001', [
+      { tick: 1, pos: [4, 1, 4], action: 'place', block: 'observer[facing=north,powered=false]' },
+      { tick: 2, pos: [3, 1, 4], action: 'place', block: 'repeater[delay=2,facing=north,locked=false,powered=false]' },
+    ])])
+    const r = copyProcedures(P, D)
+    expect(r.code).toBe(1)
+    expect(r.err).toEqual(['live-0-00001: tick 1 の place [4,1,4]: 表に無いブロック observer / tick 2 の place [3,1,4]: repeater の delay が 1 でない (2)'])
+    expect(r.err[0]).not.toContain('\n')
+  })
+
+  it('縮めた形の手順も写す: ticks 0 で手が全部 tick 0 の -cut と、最後の手が tick = ticks の -rN-M', () => {
+    const [P, D] = [fresh(), fresh()]
+    writeProcedures(P, [
+      procedure('start-61-00002-cut', inputs.slice(0, 3), 0),
+      procedure('live-61-00003-r0-1', [inputs[0], { tick: 2, pos: [3, 1, 1], action: 'place', block: 'lever[face=wall,facing=east,powered=false]' }], 2),
+    ])
+    const r = copyProcedures(P, D)
+    expect(r).toMatchObject({ code: 0, err: [], written: ['live-61-00003-r0-1', 'start-61-00002-cut'] })
+    const cut = readJson<Definition>(join(D, 'start-61-00002-cut.json'))
+    const last = readJson<Definition>(join(D, 'live-61-00003-r0-1.json'))
+    expect([cut.ticks, cut.inputs.map(i => i.tick)]).toEqual([0, [0, 0, 0]])
+    expect([last.ticks, last.inputs.map(i => i.tick)]).toEqual([2, [0, 2]])
+  })
+
+  it('壊れた手順 (place の pos が null) は、その 1 本だけを写さずに続ける。手順と定義のフォルダが同じなら、何も書かずに 2', () => {
+    const [P, D] = [fresh(), fresh()]
+    writeProcedures(P, [
+      procedure('a', inputs.slice(0, 2)),
+      procedure('b', [{ tick: 0, pos: null, action: 'place', block: 'stone' }]),
+      procedure('c', inputs.slice(0, 2)),
+    ])
+    const r = copyProcedures(P, D)
+    expect(r.code).toBe(1)
+    expect(r.written).toEqual(['a', 'c'])
+    expect(r.err).toHaveLength(1)
+    expect(r.err[0]).toMatch(/^b: (tick 0 の place null: )?写せない形 \(TypeError: /)
+    const before = readdirSync(P).map(f => readFileSync(join(P, f), 'utf-8'))
+    expect(run([P, P]).code).toBe(2)
+    expect(run([P, join(P, '.')]).code).toBe(2)
+    expect(readdirSync(P).map(f => readFileSync(join(P, f), 'utf-8'))).toEqual(before)
   })
 
   it('引数の誤りは終了コード 2 で、何も書かない', () => {
@@ -302,6 +352,9 @@ describe('埋める出し方 (--fill)', () => {
     expect(run(['--fill', makeRun([anyDef], [anyResult()]), fresh(), 'other']).code).toBe(2)
     expect(run(['--fill', fresh(), fresh()]).code).toBe(2)
     expect(run(['--fill', makeRun([anyDef], [anyResult()])]).code).toBe(2)
+    const file = join(fresh(), 'file.json')
+    writeFileSync(file, '{}\n')
+    expect(run(['--fill', makeRun([anyDef], [anyResult()]), file]).code).toBe(2)
   })
 
   it('名前を渡せば、その本だけを埋める。置き場の手で書いた定義から期待を外して撮った run を埋めると、元と同じ期待に戻る (既定の result と before は書かれる)', () => {
@@ -326,5 +379,135 @@ describe('埋める出し方 (--fill)', () => {
     const filled = readJson<Definition>(join(D, `${def.name}.json`)).inputs
     expect(filled.map(({ hand: _h, ...i }) => i)).toEqual(def.inputs.map(({ hand: _h, ...i }) => i))
     expect(filled.map(i => i.hand)).toEqual(def.inputs.map(i => (i.action === 'place' ? { ...i.hand, result: 'Success' } : i.action === 'break' ? { before: 'redstone_block' } : undefined)))
+  })
+
+  it('run の 1 本でも埋められなければ、埋められる本も書かない。名指しすれば、埋められる本だけを書く', () => {
+    const ok: Definition = { ...anyDef, name: 'hand-ok' }
+    const dir = makeRun([ok, handDef], [{ ...anyResult(), name: 'hand-ok' }, handResult(100)])
+    const D = fresh()
+    const all = run(['--fill', dir, D])
+    expect(all).toMatchObject({ code: 1, written: [] })
+    expect(all.err).toEqual(['hand-sample: tick 0 の place [2,1,1] が断られた (Fail)。断られた手を落としてから撮り直す'])
+    expect(readdirSync(D)).toEqual([])
+    expect(run(['--fill', dir, D, 'hand-ok'])).toMatchObject({ code: 0, written: ['hand-ok'] })
+    expect(readdirSync(D)).toEqual(['hand-ok.json'])
+  })
+
+  it('break の before は、壊す前の状態の全部の値にする (プロパティごと)。hand の表に無い欄は捨てずに後ろへ残す', () => {
+    const r = anyResult()
+    const at = anyDef.inputs.findIndex(i => i.action === 'break')
+    r.inputs[at] = { ...r.inputs[at], before: 'minecraft:lever[powered=true,facing=north,face=floor]' }
+    const def: Definition = { ...anyDef, inputs: anyDef.inputs.map((i, k) => (k === at ? { ...i, hand: { ...i.hand, note: 'x' } as DefinitionInput['hand'] } : i)) }
+    const D = fresh()
+    expect(run(['--fill', makeRun([def], [r]), D]).code).toBe(0)
+    const filled = readJson<Definition>(join(D, 'hand-sample.json')).inputs[at]
+    expect(filled.hand).toEqual({ before: 'lever[face=floor,facing=north,powered=true]', note: 'x' })
+    expect(Object.keys(filled.hand!)).toEqual(['before', 'note'])
+  })
+
+  it('result: any の place の記録が Pass でも、断られた手として何も書かずに止まる。use の戻りが Success でない時も、断られた手の理由を一緒に出す', () => {
+    const at = anyDef.inputs.findIndex(i => i.action === 'place' && i.pos.join() === '2,1,1')
+    const pass = anyResult()
+    pass.inputs[at] = { ...pass.inputs[at], result: 'Pass', handEmpty: false, before: 'minecraft:air', block: 'minecraft:air' }
+    const D = fresh()
+    expect(run(['--fill', makeRun([anyDef], [pass]), D])).toMatchObject({
+      code: 1, written: [], err: ['hand-sample: tick 0 の place [2,1,1] が断られた (Pass)。断られた手を落としてから撮り直す'],
+    })
+    expect(readdirSync(D)).toEqual([])
+    const both = handResult(100)
+    const use = handDef.inputs.findIndex(i => i.action === 'use')
+    both.inputs[use] = { ...both.inputs[use], result: 'Pass' }
+    const r = run(['--fill', makeRun([handDef], [both]), D])
+    expect(r.code).toBe(1)
+    expect(r.err).toHaveLength(1)
+    expect(r.err[0]).toMatch(/^hand-sample: use の結果が Pass .* \/ tick 0 の place \[2,1,1\] が断られた \(Fail\)。断られた手を落としてから撮り直す$/)
+  })
+
+  it('写す道具の出した hand (yaw・sneak) は、埋めても残る (result: Success を足すだけ)', () => {
+    const [P, D] = [fresh(), fresh()]
+    const procInputs = [
+      { tick: 0, pos: [1, 1, 1], action: 'place', block: 'redstone_block' },
+      { tick: 0, pos: [2, 1, 1], action: 'place', block: 'repeater[delay=1,facing=west,locked=false,powered=false]' },
+      { tick: 1, pos: [3, 1, 1], action: 'place', block: 'lever[face=floor,facing=east,powered=false]' },
+      { tick: 2, pos: [3, 1, 1], action: 'use' },
+      { tick: 3, pos: [1, 1, 1], action: 'break' },
+    ]
+    writeProcedures(P, [procedure('live-0-00009', procInputs, 4)])
+    expect(copyProcedures(P, D).code).toBe(0)
+    const copied = readJson<Definition>(join(D, 'live-0-00009.json'))
+    const full: Record<string, string> = { '1,1,1': 'redstone_block', '2,1,1': 'repeater[delay=1,facing=west,locked=false,powered=true]', '3,1,1': 'lever[face=floor,facing=east,powered=false]' }
+    const records: InputRecord[] = copied.inputs.map(i => ({
+      tick: i.tick, action: i.action, pos: i.pos, gameTime: 100 + i.tick,
+      ...(i.action === 'place' ? { target: i.pos, pressed: 'minecraft:stone', pressedEmpty: false, before: 'minecraft:air', result: 'Success', handEmpty: true, block: `minecraft:${full[i.pos.join()]}` }
+        : i.action === 'break' ? { mode: 'creative', before: 'minecraft:redstone_block', result: true, block: 'minecraft:air' }
+          : { result: 'Success', consumesAction: true }),
+    }))
+    const board = { blocks: Object.fromEntries(copied.blocks.map(b => [b.pos.join(','), `minecraft:${b.block}`])) }
+    const result: OracleResult = {
+      name: copied.name, oracle: 'gt-oracle', mc: '26.3', dataVersion: 5023, placedGameTime: 92, startGameTime: 100,
+      chunkWaitTicks: 0, chunkWaitMs: 0, wallMs: 1, inputs: records,
+      ticks: Array.from({ length: copied.ticks + 2 }, (_, k) => ({ ...board, tick: k - 1, gameTime: 100 + Math.max(k - 1, 0) })),
+    }
+    const out = fresh()
+    expect(run(['--fill', makeRun([copied], [result]), out])).toMatchObject({ code: 0, written: ['live-0-00009'] })
+    const filled = readJson<Definition>(join(out, 'live-0-00009.json')).inputs
+    const places = copied.inputs.flatMap((i, k) => (i.action === 'place' ? [k] : []))
+    for (const k of places) {
+      expect(filled[k].hand).toEqual({ ...(copied.inputs[k].hand as PlaceHand), result: 'Success' })
+      expect(Object.keys(filled[k].hand!).join()).toBe('on,face,item,yaw,sneak,result')
+      expect(filled[k].block).toBe(full[filled[k].pos.join()])
+    }
+    expect((filled[1].hand as PlaceHand).yaw).toBe(-90)
+  })
+})
+
+// 命令として呼ぶ (縮める台本と束の台本は、終了コードと標準エラーの `名前: 理由` だけを読む)
+describe('命令として呼ぶ', { timeout: 60_000 }, () => {
+  const tool = join(repoRoot, 'tools', 'gt-oracle', 'from-engine.ts')
+  const inputs = [{ tick: 0, pos: [1, 1, 1], action: 'place', block: 'redstone_block' }, { tick: 1, pos: [1, 1, 1], action: 'break' }]
+  const call = (path: string, ...args: string[]) => spawnSync(process.execPath, ['--import', 'tsx', path, ...args], { cwd: repoRoot, encoding: 'utf-8' })
+  const mixed = (): string => {
+    const P = fresh()
+    writeProcedures(P, [
+      procedure('rest-0-00001', inputs),
+      procedure('rest-0-00002', [{ tick: 1, pos: [4, 1, 4], action: 'place', block: 'observer[facing=north,powered=false]' }]),
+    ])
+    return P
+  }
+
+  it('写せない本があれば 1。標準エラーは `名前: 理由` の行だけ、標準出力は本数の行。全部写せれば 0', () => {
+    const D = fresh()
+    const r = call(tool, mixed(), D)
+    expect(r.status, r.stderr).toBe(1)
+    expect(r.stderr).toBe('rest-0-00002: tick 1 の place [4,1,4]: 表に無いブロック observer\n')
+    expect(r.stdout.split('\n')[0]).toBe('2 本のうち、写した 1 本・写さなかった 1 本')
+    expect(readdirSync(D)).toEqual(['rest-0-00001.json'])
+    const P = fresh()
+    writeProcedures(P, [procedure('rest-0-00003', inputs)])
+    expect(call(tool, P, fresh()).status).toBe(0)
+  })
+
+  it('引数の誤りと、手順と定義のフォルダが同じ時は 2 で、何も書かない', () => {
+    const D = join(fresh(), 'none')
+    expect(call(tool).status).toBe(2)
+    expect(call(tool, mixed()).status).toBe(2)
+    expect(call(tool, '--fill', mixed()).status).toBe(2)
+    expect(existsSync(D)).toBe(false)
+    const P = mixed()
+    const before = readdirSync(P).map(f => readFileSync(join(P, f), 'utf-8'))
+    expect(call(tool, P, P).status).toBe(2)
+    expect(readdirSync(P).map(f => readFileSync(join(P, f), 'utf-8'))).toEqual(before)
+  })
+
+  it('リンクを通した道筋で呼んでも、同じに動く (何もせずに 0 で終わらない)', () => {
+    const link = join(fresh(), 'from-engine.ts')
+    symlinkSync(tool, link)
+    const [D1, D2] = [fresh(), fresh()]
+    const P = mixed()
+    const direct = call(tool, P, D1)
+    const linked = call(link, P, D2)
+    expect([linked.status, linked.stdout, linked.stderr]).toEqual([direct.status, direct.stdout, direct.stderr])
+    expect(readdirSync(D2)).toEqual(readdirSync(D1))
+    expect(call(link).status).toBe(2)
   })
 })
