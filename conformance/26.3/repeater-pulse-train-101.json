@@ -533,14 +533,90 @@
       ]
     }
   ],
-  "startGameTime": 5411,
+  "queue": [
+    {"tick": 2, "entries": [
+      {"pos": [1, 1, 0], "block": "repeater", "delay": 2, "priority": -3, "order": 0},
+      {"pos": [1, 1, 2], "block": "repeater", "delay": 2, "priority": -3, "order": 2}
+    ]},
+    {"tick": 3, "entries": [
+      {"pos": [1, 1, 0], "block": "repeater", "delay": 1, "priority": -3, "order": 0},
+      {"pos": [1, 1, 2], "block": "repeater", "delay": 1, "priority": -3, "order": 2}
+    ]},
+    {"tick": 4, "entries": [
+      {"pos": [2, 1, 2], "block": "repeater", "delay": 2, "priority": -3, "order": 5},
+      {"pos": [1, 1, 0], "block": "repeater", "delay": 2, "priority": -3, "order": 6},
+      {"pos": [1, 1, 2], "block": "repeater", "delay": 2, "priority": -3, "order": 8},
+      {"pos": [2, 1, 0], "block": "repeater", "delay": 2, "priority": -1, "order": 4}
+    ]},
+    {"tick": 5, "entries": [
+      {"pos": [2, 1, 2], "block": "repeater", "delay": 1, "priority": -3, "order": 5},
+      {"pos": [1, 1, 0], "block": "repeater", "delay": 1, "priority": -3, "order": 6},
+      {"pos": [1, 1, 2], "block": "repeater", "delay": 1, "priority": -3, "order": 8},
+      {"pos": [2, 1, 0], "block": "repeater", "delay": 1, "priority": -1, "order": 4}
+    ]},
+    {"tick": 6, "entries": [
+      {"pos": [2, 1, 2], "block": "repeater", "delay": 2, "priority": -3, "order": 11},
+      {"pos": [1, 1, 0], "block": "repeater", "delay": 2, "priority": -3, "order": 14},
+      {"pos": [1, 1, 2], "block": "repeater", "delay": 2, "priority": -3, "order": 16},
+      {"pos": [2, 1, 0], "block": "repeater", "delay": 2, "priority": -2, "order": 13},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 2, "priority": -1, "order": 10}
+    ]},
+    {"tick": 7, "entries": [
+      {"pos": [2, 1, 2], "block": "repeater", "delay": 1, "priority": -3, "order": 11},
+      {"pos": [1, 1, 0], "block": "repeater", "delay": 1, "priority": -3, "order": 14},
+      {"pos": [1, 1, 2], "block": "repeater", "delay": 1, "priority": -3, "order": 16},
+      {"pos": [2, 1, 0], "block": "repeater", "delay": 1, "priority": -2, "order": 13},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 1, "priority": -1, "order": 10}
+    ]},
+    {"tick": 8, "entries": [
+      {"pos": [2, 1, 2], "block": "repeater", "delay": 2, "priority": -3, "order": 18},
+      {"pos": [1, 1, 0], "block": "repeater", "delay": 2, "priority": -3, "order": 20},
+      {"pos": [1, 1, 2], "block": "repeater", "delay": 2, "priority": -3, "order": 22},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 2, "priority": -2, "order": 19}
+    ]},
+    {"tick": 9, "entries": [
+      {"pos": [2, 1, 2], "block": "repeater", "delay": 1, "priority": -3, "order": 18},
+      {"pos": [1, 1, 0], "block": "repeater", "delay": 1, "priority": -3, "order": 20},
+      {"pos": [1, 1, 2], "block": "repeater", "delay": 1, "priority": -3, "order": 22},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 1, "priority": -2, "order": 19}
+    ]},
+    {"tick": 10, "entries": [
+      {"pos": [2, 1, 2], "block": "repeater", "delay": 2, "priority": -3, "order": 25},
+      {"pos": [2, 1, 0], "block": "repeater", "delay": 2, "priority": -2, "order": 24}
+    ]},
+    {"tick": 11, "entries": [
+      {"pos": [2, 1, 2], "block": "repeater", "delay": 1, "priority": -3, "order": 25},
+      {"pos": [2, 1, 0], "block": "repeater", "delay": 1, "priority": -2, "order": 24}
+    ]},
+    {"tick": 12, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 2, "priority": -2, "order": 26},
+      {"pos": [3, 1, 0], "block": "redstone_lamp", "delay": 4, "priority": 0, "order": 27}
+    ]},
+    {"tick": 13, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 1, "priority": -2, "order": 26},
+      {"pos": [3, 1, 0], "block": "redstone_lamp", "delay": 3, "priority": 0, "order": 27}
+    ]},
+    {"tick": 14, "entries": [
+      {"pos": [3, 1, 0], "block": "redstone_lamp", "delay": 2, "priority": 0, "order": 27},
+      {"pos": [4, 1, 2], "block": "redstone_lamp", "delay": 4, "priority": 0, "order": 28}
+    ]},
+    {"tick": 15, "entries": [
+      {"pos": [3, 1, 0], "block": "redstone_lamp", "delay": 1, "priority": 0, "order": 27},
+      {"pos": [4, 1, 2], "block": "redstone_lamp", "delay": 3, "priority": 0, "order": 28}
+    ]},
+    {"tick": 16, "entries": [
+      {"pos": [4, 1, 2], "block": "redstone_lamp", "delay": 2, "priority": 0, "order": 28}
+    ]}
+  ],
+  "orderTotal": 29,
+  "startGameTime": 9021,
   "generated": {
-    "at": "2026-12-01T09:46:37.369Z",
+    "at": "2026-12-03T15:35:09.810Z",
     "mc": "26.3",
     "carpet": "none",
     "oracle": {
       "name": "gt-oracle",
-      "commit": "7f8fe35150c8d9dc4eb9de08e6f2de0e89533253",
+      "commit": "57c181e90b7034f8330564c3c2f0ab82d9afe937",
       "dataVersion": 5023
     }
   }

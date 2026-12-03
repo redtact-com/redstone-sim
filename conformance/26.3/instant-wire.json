@@ -689,14 +689,16 @@
       ]
     }
   ],
-  "startGameTime": 5085,
+  "queue": [],
+  "orderTotal": 0,
+  "startGameTime": 5549,
   "generated": {
-    "at": "2026-12-01T09:46:37.369Z",
+    "at": "2026-12-03T15:35:09.810Z",
     "mc": "26.3",
     "carpet": "none",
     "oracle": {
       "name": "gt-oracle",
-      "commit": "7f8fe35150c8d9dc4eb9de08e6f2de0e89533253",
+      "commit": "57c181e90b7034f8330564c3c2f0ab82d9afe937",
       "dataVersion": 5023
     }
   }

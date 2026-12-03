@@ -81,6 +81,27 @@ export const QUEUE_NAMES: readonly string[] = [
   'priority-series-vs-self-off',
   'priority-side-lock',
   'repeater-locked-front-update',
+  // B2: redstone-engine の conformance/fixtures にある 20 本 (A1 の 18 本と dust-cross-powering・redstone-block-static。#456)
+  'attenuation-15-16',
+  'dust-block-repeater',
+  'dust-cross-powering',
+  'dust-line-powering',
+  'instant-wire',
+  'lamp-off-delay',
+  'lever-wire-lamp',
+  'pulse-2gt-repeater-d2',
+  'redstone-block-static',
+  'repeater-chain-off',
+  'repeater-delay-1',
+  'repeater-delay-2',
+  'repeater-delay-3',
+  'repeater-delay-4',
+  'repeater-lock-memory',
+  'repeater-lock',
+  'repeater-nc-own-tick',
+  'repeater-pulse-train-101',
+  'short-pulse-repeater',
+  'stone-button',
 ]
 const ROOT_KEYS = ['name', 'description', 'mcVersion', 'ticks', 'region', 'blocks', 'inputs', 'expect', 'startGameTime', 'generated']
 /** 1 組で持ってよい欄。expect の次に並べる */
