@@ -28,9 +28,21 @@ const lamp = resolveDefinition('lamp-off-delay')
  * 1.21.1 の定義 (tools/mc-harness/fixtures) に相手が無い、26.3 だけの定義。ここに名指しした物のほかは、
  * 相手が無ければ落ちる (綴りの間違いと、定義でない json の持ち込みを止める)。
  * priority-* は優先度 (TickPriority) を、repeater-locked-front-update は locked だけが変わった時の前方更新 (V07 §4.12) を見張る物。
- * 定義の出どころは #449 のコメント
+ * この 2 つの定義の出どころは #449 のコメント。
+ * hand-* はプレイヤーの置く・壊すで組む 11 本 (#458)。定義の出どころは PR #460 の方針 §7
  */
 const ONLY_26_3 = [
+  'hand-block-then-repeater',
+  'hand-break-lamp-source',
+  'hand-break-restore',
+  'hand-lamp-off-first-wins',
+  'hand-look-sneak',
+  'hand-order-lamp-first',
+  'hand-order-repeater-first',
+  'hand-place-order-a',
+  'hand-place-order-b',
+  'hand-repeater-ring',
+  'hand-repeater-then-block',
   'priority-face-to-face',
   'priority-off-vs-self-off',
   'priority-on-vs-button',
