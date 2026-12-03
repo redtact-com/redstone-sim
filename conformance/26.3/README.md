@@ -5,7 +5,7 @@ Java 版 26.3 の実機で撮った fixture の置き場です。採取系は to
 
 ## 読む人へ
 
-- 形式は 1.21.1 の fixture と同じで、`startGameTime` と `generated.oracle` と、入力の `place`・`break` だけが多い。
+- 形式は 1.21.1 の fixture と同じで、`startGameTime` と `generated.oracle` と、入力の `place`・`break` だけが多い。予約の列を撮った物だけは、`queue` と `orderTotal` も持つ (下の「予約の列」)。
   - `startGameTime`: 0 以上の整数。tick t (t ≧ 0) の gameTime は `startGameTime + t` で、tick -1 は tick 0 と同じ
   - `generated.oracle.commit`: 採取系の commit (develop の 40 桁)。採取系の範囲は tools/gt-oracle/provenance.ts の CAPTURE_PATHS
 - **同じ tick の入力は、`inputs` の並びのまま続けて入れた**。同じ tick では、コマンド (setblock・item・summon・kill) を use・place・break より先に書いてある。
@@ -13,9 +13,43 @@ Java 版 26.3 の実機で撮った fixture の置き場です。採取系は to
   - `{tick, pos, action: "place", block}`: pos は置いた先のマス、block は、置いた入力から戻った直後に読み直した状態 (26.3 の記録)。どれも「置けた手」で、断られた手は書いていない。**block も expect と同じく、エンジンに合わせて書き換えない**。
   - `{tick, pos, action: "break"}`: クリエイティブの偽プレイヤーで壊した記録。
   - 撮る側の欄 (押すマス・面・当たりの点・持ち物・向き・しゃがみと、照らした期待) は、定義 (tools/gt-oracle/definitions) の `hand` にある。
-- tick の規約は tools/mc-harness/README.md と同じ (state[t] は tick t の全相の後、tick t の入力の直後)。比べているのは tick の境目の盤面だけで、tick の中の順は見ていない (R18 の O4・O5)。
+- tick の規約は tools/mc-harness/README.md と同じ (state[t] は tick t の全相の後、tick t の入力の直後)。比べているのは、tick の境目の盤面と、持つ物は予約の列だけで、tick の中の順 (ブロックイベント・近隣更新) は見ていない (R18 の O5)。
 - `description` は定義の文のままで、sim やハーネスについての文は古いことがある。`skipUntil`・`skipReason` は写していない (1.21.1 の TS の事情なので)。
 - docs (読む用の Web) からはまだ引けない。`[実機 26.3: 名前]` の印は、今の生成器では 1.21.1 の置き場を引く。
+
+## 予約の列 (queue と orderTotal)
+
+予約 tick の列を、tick の境目ごとに撮った物です (#456)。持つのは `tools/gt-oracle/committed.ts` の一覧 (`QUEUE_NAMES`) の名前だけです。
+
+```json
+  "queue": [
+    {"tick": 3, "entries": [
+      {"pos": [1, 1, 0], "block": "redstone_lamp", "delay": 4, "priority": 0, "order": 0}
+    ]},
+    {"tick": 4, "entries": [
+      {"pos": [1, 1, 0], "block": "redstone_lamp", "delay": 3, "priority": 0, "order": 0}
+    ]},
+    {"tick": 5, "entries": [
+      {"pos": [1, 1, 0], "block": "redstone_lamp", "delay": 2, "priority": 0, "order": 0}
+    ]},
+    {"tick": 6, "entries": [
+      {"pos": [1, 1, 0], "block": "redstone_lamp", "delay": 1, "priority": 0, "order": 0}
+    ]}
+  ],
+  "orderTotal": 2,
+```
+
+- `queue` が無い = 撮っていない (比べない)。`[]` = 撮ったが 1 件も無い (全 tick 0 件と比べる)。
+- 項目は `{tick, entries}`。`tick` は 0〜ticks の昇順で、重なりなし。負の tick は、`entries` が空でも断る。`entries` は 1 件以上。**書いていない tick は 0 件で、前の tick の列を引き継がない。** 列は `expect` と同じ境目 (tick t の全相の後、tick t の入力の直後) の物。
+- 1 件は `{pos, block か fluid の一方だけ, delay, priority, order}`。`block` と `fluid` は予約した種類 (名前空間・プロパティなし) で、**今そこにあるブロックとは限らない** (壊しても予約は残る。docs/vanilla/02 §5.3)。`delay` は 1 以上 (32 ビットの整数まで)、`priority` は -3〜3、`order` は 0 以上 (2^53 − 1 まで)。
+- `priority` の値は、リピーターが -3・-2・-1・0 (0 は、置いた直後の 1 gt の予約なので、残り 1 の時だけ。docs/vanilla/07 §4.13)、コンパレーターが -1・0、ほかの全部のブロックと流体が 0 だけ (docs/vanilla/02 §3.2。1〜3 は使われていない)。見張りはこの値と、新しく積まれたダイオードでは、前のマスと自分の点灯で決まる値 (docs/vanilla/07 §4.7・§4.8・§4.10) まで見る。盤面から決まらないのは、その tick に自分か前のマスに入力が触れた物・自分が壊れたか種類か向きの替わった物・前のマスが替わった物 (替わる前と後のどちらの値も通す)・点いたその tick に積んだリピーターの -3 と -2。
+- 見張りはファイルだけを見るので、番号と `orderTotal` の付け替え・無い予約を足すこと (空振りの予約は実機でも起きる)・上の決まらない優先度には気づけない。手直しは撮り直しの `--check` が見る。いつも同じに読み違える採取系には、2 回・逆順・1 本だけの一致でも `--check` でも気づけないので、エンジンとの突き合わせが見る。
+- 鍵は (pos, block か fluid かの別, 名前) で、1 つの列で重ならない。**並びは比べない** (書く並びは発火の順: delay → block が先で fluid が後 → priority → order)。
+- `delay` は残り遅延 (発火 tick − その tick の gameTime)。tick t の `delay` d は、tick t + d の予約 tick の相で走る。
+- `order` は予約順の番号で、**両側とも「初めて空でなくなった列の最小の番号」を引いて比べる**。番号はブロックと流体で共有するので、基準は 2 つを合わせた列で決める。生の番号は撮るたびに変わるので、書いてある値は引いた後の物。
+- `orderTotal` は `queue` と 1 組 (片方だけは断る)。`queue` が `[]` なら 0、そうでなければ「最大の `order` + 1」以上。fixture 1 本で使った番号の数 (回し終えたカウンター − 回し始めの値) で、重複で捨てられた予約の分を含む。**最後に入った予約より後で捨てられた予約は、列に出ない (orderTotal には出る)。連鎖の中の位置は、どちらにも出ない。**
+- `fluid` を持つ物は、流体の予約が無いエンジンでは回せない。実行器は、回す前に名前で断る。
+- 初めの盤面 (tick -1) に予約が残る物は、読む側が再現できないので置かない。溶岩・ソウルサンドかマグマの真上の水源・初めから回るクロックは、初めの盤面に書かず、tick 0 以降の入力で置く (動かす)。
 
 ## 合否に使えるか
 
@@ -29,7 +63,7 @@ Java 版 26.3 の実機で撮った fixture の置き場です。採取系は to
 | 採取系 (26.3 の側) | 26.3 のオラクルの誤りと分かった | 置かない (直して撮り直す。置くと試験が落ちる) |
 
 - 26.3 で差が出た名前は、判定によらず、1.21.1 の写しを合否に使わない。
-- expect をエンジンに合わせて書き換えない。合わない時は、エンジンか docs/vanilla のメモを疑う。
+- expect・queue・orderTotal をエンジンに合わせて書き換えない。合わない時は、エンジンか docs/vanilla のメモを疑う。
 
 ## 仕分けの表
 

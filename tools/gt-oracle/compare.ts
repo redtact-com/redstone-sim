@@ -8,8 +8,8 @@
 //       無ければ「無い」と出す。<作業フォルダ>/compare.md にも書く。
 //       差は版差の手がかりで、失敗ではない (仕分けは O3。docs/research/18 §8)。終了コードは 0
 //   npx tsx tools/gt-oracle/compare.ts --same <作業フォルダ A> <作業フォルダ B>
-//     … 同じ定義を 2 回撮った結果 (results/<名前>.json) が、tick ごとのブロックと入力の効き方まで一致するかを見る。
-//       一致しなければ終了コード 1
+//     … 同じ定義を 2 回撮った結果 (results/<名前>.json) が、tick ごとのブロックと入力の効き方、
+//       予約の列 (番号は基準からの差) と番号の合計まで一致するかを見る。一致しなければ終了コード 1
 //
 // 比べ方: blocks に expect を積んで tick ごとの盤面に広げ (rawBoards)、盤面どうしを**畳まずに**比べる。
 // sim の回帰 (fixtures.test.ts) は材質を畳んで比べるが、読む側 (redstone-engine) は畳まずに比べるので、
@@ -22,7 +22,7 @@ import { pathToFileURL } from 'node:url'
 import { normalizeState } from '../mc-harness/runner/generate.js'
 import type { Fixture } from '../../packages/sim/test/fixture-runner.js'
 import { gtDir } from './fetch-jar.js'
-import { readRun, type OracleResult } from './to-fixture.js'
+import { firstQueueDiff, orderTotalOf, queueOf, readRun, type OracleResult } from './to-fixture.js'
 
 export const baselineDir = join(gtDir, '..', '..', 'packages', 'sim', 'test', 'fixtures')
 
@@ -123,6 +123,23 @@ export function diffRuns(name: string, a: OracleResult | undefined, b: OracleRes
   }
   const inputKey = (r: OracleResult) => JSON.stringify(r.inputs.map(({ gameTime: _g, ...rest }) => rest))
   if (inputKey(a) !== inputKey(b)) rows.push({ name, tick: null, what: '入力の効き方', a: inputKey(a), b: inputKey(b) })
+  rows.push(...diffQueues(name, a, b))
+  return rows
+}
+
+/** 予約の列は、最初に違う tick と鍵だけを出す (1 件ずれると、後ろの番号が全部ずれる) */
+function diffQueues(name: string, a: OracleResult, b: OracleResult): RunDiffRow[] {
+  const rows: RunDiffRow[] = []
+  const read = <T>(f: (r: OracleResult) => T, r: OracleResult): T | null => { try { return f(r) } catch { return null } }
+  const [qa, qb] = [read(queueOf, a), read(queueOf, b)]
+  if (qa && qb) {
+    const d = firstQueueDiff(qa, qb)
+    if (d) rows.push({ name, tick: d.tick, what: `予約 ${d.key}`, a: d.a, b: d.b })
+  } else if (qa || qb) {
+    rows.push({ name, tick: null, what: '予約の列', a: qa ? 'あり' : 'なし', b: qb ? 'あり' : 'なし' })
+  }
+  const [ta, tb] = [read(orderTotalOf, a), read(orderTotalOf, b)]
+  if (ta !== tb) rows.push({ name, tick: null, what: '番号の合計', a: String(ta ?? 'なし'), b: String(tb ?? 'なし') })
   return rows
 }
 

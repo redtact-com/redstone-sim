@@ -13,7 +13,8 @@ docs/research/18 (以下 R18) の案 (c) の土台 (§6.2 の O1) である。
 ```bash
 # Minecraft の EULA (https://aka.ms/MinecraftEULA) に同意したうえで
 GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh            # 縦切りの 2 本を撮る
-GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh --twice    # 2 回撮って、結果が一致するかも見る
+GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh --twice    # 2 回撮って (2 回目は逆の順)、結果が一致するかも見る
+GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh --solo     # 1 本ずつ別の起動で撮る (予約の列を置く時に要る)
 GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh lamp-off-delay   # 名前を指定して撮る
 GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh --dir tools/gt-oracle/work/x   # そのフォルダの定義を全部撮る (置けない)
 ```
@@ -41,8 +42,8 @@ WSL の docker は credsStore のせいで公開イメージの pull に失敗�
 | 1. jar | `fetch-jar.ts` | 26.3 のサーバ jar を、定数で持つ sha1 と照らす (無い時だけ version manifest から取る)。bundler の本体 jar と 39 個のライブラリは、jar の中の一覧の sha256 と毎回照らし、違えば展開し直す |
 | 2. データパック | `gen-datapack.ts` | pack.mcmeta (版は jar の pack_version)・test_environment (ゲームルール)・test_instance (Java のテスト関数を 1 本呼ぶ) と、撮る定義の計画 (plan.json) を作る |
 | 3. ビルド | `run.sh` | Docker の中で `javac --release 25` する。クラスパスは本体 jar とライブラリ |
-| 4. 撮る | `java/gtoracle/` | `OracleMain`: 版の検出 → ローダーの登録 (Bootstrap より前) → GameTestServer の起動。`Driver`: 毎 tick 1 回呼ばれる状態機械。`Inputs`: 入力 |
-| 5. 写す | `to-fixture.ts` | 結果の JSON を今の fixture の形式に写す。settle 照合と expect の作り方は generate.ts の関数をそのまま使う |
+| 4. 撮る | `java/gtoracle/` | `OracleMain`: 版の検出 → ローダーの登録 (Bootstrap より前) → GameTestServer の起動。`Driver`: 毎 tick 1 回呼ばれる状態機械。`Inputs`: 入力。`Queues`: 予約の列 |
+| 5. 写す | `to-fixture.ts` | 結果の JSON を今の fixture の形式に写す。settle 照合と expect の作り方は generate.ts の関数をそのまま使う。予約の列が正解として使えるか (tick -1 が空・読み残しが無い・背後で番号を使う物が無い・続き方) も、ここで確かめる |
 | 置く・壊す | `hand.ts` | 置く・壊すの定義の形の検査・記録と期待の照らし・engine へ写す形 (撮る側の欄を外す)。2・5・7 と見張りが呼ぶ |
 | 6. 比べる | `compare.ts` | 1.21.1 の生成済み (packages/sim/test/fixtures) と tick ごとの盤面を**畳まずに**比べ、差を「tick・座標・期待・実際」で出す。`--same` で 2 回の結果を比べる |
 | 7. 置く | `place-fixture.ts` | 2 回の結果を確かめて `conformance/<版>/` に書く (run.sh からは呼ばない) |
@@ -56,7 +57,9 @@ WSL の docker は credsStore のせいで公開イメージの pull に失敗�
 4. 8 tick 待つ
 5. tick -1 を撮る (settle 照合に使う) → tick 0 の入力 → tick 0 を撮る
 6. tick t の入力 → tick t を撮る (t = 1 から ticks まで)
-7. 結果を書き出して、もう一度掃除する。1 本の中で例外が出たら、記録して次の 1 本へ進む
+7. 結果を書き出して、もう一度掃除する。1 本の中で例外が出たら、記録して次の 1 本へ進む。次の 1 本は、掃除から 61 tick たってから始める
+
+5 と 6 では、盤面を読んだ直後に予約の列も読む。予約順のカウンターは読むと 1 進むので、tick -1 の列の前と、最後の tick の列の後の 2 回だけ読む。
 
 ## 1 tick の中で撮る位置
 
@@ -118,11 +121,13 @@ work/runs/<日時>-a/
   plan.json              撮った定義と時間の上限
   packs/gt_oracle/       データパック
   server.log             サーバのログ全部
-  results/<名前>.json    1 本の結果 (tick ごとのブロック・入力の効き方・gameTime・所要時間・失敗)
+  results/<名前>.json    1 本の結果 (tick ごとのブロックと予約の列 (queue・levelTicks・packedTicks)・カウンターの両端 (counterStart・counterEnd)・入力の効き方・gameTime・所要時間・失敗)
   results/_run.json      1 回の結果 (版・起動と撮るのにかかった時間・効いている機能フラグ・ゲームルール)
-  fixtures/<名前>.json   今の fixture の形式 (mcVersion・generated.oracle・startGameTime つき)
+  fixtures/<名前>.json   今の fixture の形式 (mcVersion・generated.oracle・startGameTime・queue・orderTotal つき)
   compare.md             1.21.1 の expect との差
 ```
+
+`--solo` で撮った run は `work/runs/<日時>-solo/<名前>/` にある。
 
 `work/` の fixture は手元で見るための物で、コミットしない。コミットする物は `conformance/26.3/` に置く (下の手順)。
 fixture に足した欄は次のとおり。今の runner は読まない。
@@ -131,6 +136,7 @@ fixture に足した欄は次のとおり。今の runner は読まない。
 - `generated.carpet`: `none`
 - `generated.oracle`: 採取系の名前・採取系の commit・DataVersion。commit は、採取系のファイル (provenance.ts の CAPTURE_PATHS) を develop で最後に変えた 40 桁で、置けない run では後ろに `-dirty` が付く
 - `startGameTime`: 0 以上の整数。tick t (t ≧ 0) の gameTime は `startGameTime + t` で、tick -1 は tick 0 と同じ (R18 §7.2)
+- `queue`・`orderTotal`: 予約の列と、使った番号の数 (読み方は conformance/26.3/README.md)。`work/` の fixture は、一覧に無い名前も、流体のある物も、いつも持つ。queue を読まない実行器に当てる時は、読む側で 2 つを外す
 
 同じ tick の入力は、`inputs` の並びのまま続けて入れる。定義では、同じ tick のコマンド (setblock・item・summon・kill) を use・place・break より先に書く
 (redstone-engine はコマンドを先に並べ替えるので、逆に書くと撮った順と違って回る。見張りが断る)。
@@ -145,14 +151,18 @@ skipUntil・skipReason は写さない。
 #    --no-track が無いと、枝の上流が develop になり、次の push で develop に直に書く形を勧められる
 git fetch origin && git switch --no-track -c <枝> origin/develop && npm ci
 #    26.3 だけの定義 (gt-oracle.test.ts の ONLY_26_3 への名指しと一緒に) と、見張りの下限などは、撮る前に commit する
+#    予約の列 (queue) を持たせる名前も、撮る前に committed.ts の一覧 (QUEUE_NAMES) に足して commit する
 
 # 2. EULA に同意したうえで、2 回撮る。置いてある物は、いつも全部を一緒に撮る (新しい名前はその後ろに足す)
 GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh --twice \
   $(cd conformance/26.3 && ls | sed -n 's/\.json$//p') <新しい名前 ...>
+#    予約の列を書く物 (新しく置く・足す・上書きする) は、1 本ずつでも撮る
+GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh --solo <予約の列を書く名前 ...>
 
-# 3. 置く。仕分けの表に足す行も出る (群・判定・理由は人が書く)
+# 3. 置く。仕分けの表に足す行も出る (群・判定・理由は人が書く)。--solo は、予約の列を書く時だけ
 npx tsx tools/gt-oracle/place-fixture.ts \
-  --run tools/gt-oracle/work/runs/<日時>-a --same tools/gt-oracle/work/runs/<日時>-b
+  --run tools/gt-oracle/work/runs/<日時>-a --same tools/gt-oracle/work/runs/<日時>-b \
+  --solo tools/gt-oracle/work/runs/<日時>-solo
 
 # 4. 表の行を conformance/26.3/README.md に足し (最初に置く時は「今は 1 本も無い」の行を消す)、試験を通す。
 #    撮った物として撮った後に commit するのは、conformance/26.3/ だけ
@@ -160,13 +170,18 @@ npx vitest run tools/gt-oracle tools/repo-size.test.ts tools/ip-hygiene.test.ts
 ```
 
 - 置く道具は、次のどれかなら**何も書かずに**止まる (終了コード 1)。
-  - 2 つの run が別の起動でない・計画 (定義) が違う・今の定義と違う・2 回の結果が違う・失敗がある
+  - 2 つの run が別の起動でない・計画 (定義) が違う・2 回目の並びが 1 回目のちょうど逆でない・今の定義と違う・2 回の結果 (予約の列と番号の合計を含む) が違う・失敗がある
+  - 予約の列が正解として使えない (tick -1 が空でない・読み残しや未展開の予約がある・背後で番号を使う物がある・続き方が崩れている・結果に欄が無い)。予約の列を持たない物でも見る
+  - 前の 1 本の最後の tick から、次の 1 本を置くまでが 61 gt より短い
+  - 予約の列を書くのに、1 本だけで撮った結果が無いか、まとめて撮った物と同じでない (採取系・定義・盤面・入力の効き方・予約の列・番号の合計)
+  - 予約の列を足すだけのはずの物で、ほかの「比べる」欄が置いてある物と違う
+  - 一覧 (QUEUE_NAMES) にあるのに、撮っていない名前がある (綴りの間違いほか)
   - 入力の数か並びが定義と違う・gameTime が 1 ずつ続かない・use が Success でない (正しい物は USE_RESULTS に名指しする)・置く・壊すの記録が期待と違う
   - 結果の字と、blocks に expect を積んだ盤面が、畳まずに全マス同じでない (expect は材質を畳んで差を取るので、石 → 白い羊毛のような替わりは expect に載らない)
   - 採取系の中身が origin/develop と違う・撮った時と今で違う・作業ツリーに未コミットの変更がある (conformance/26.3 を除く。.gitignore に当たる定義と java も数える)・浅い clone・@redstone/sim が別の checkout を指す・イメージを替えた・`--dir` で撮った
   - 見張り (`committed.ts`) の規則で落ちる (定義の blocks に同じ座標が 2 つある・place の block が全部のプロパティでない、など)
   - 置いてある物を 1 本でも撮っていない・置いてある物と違う (確かめたうえで上書きする時だけ `--replace`)・コミットした物が手元に無い
-- **撮り直しの確かめ**は `--check`。何も書かず、同じなら終了コード 0、違えば差を出して 1。顔ぶれは、手元の置き場とコミットした物の和で見る。
+- **撮り直しの確かめ**は `--check` (`--solo` は付けない)。何も書かず、同じなら終了コード 0、違えば差を出して 1。顔ぶれは、手元の置き場とコミットした物の和で見る。
 - 撮り直しても同じなら、ファイルを書き換えない。比べないのは、毎回変わる `generated.at`・`startGameTime` と、採取系を変えた時だけ変わる `generated.oracle.commit` である。
 - **description だけを直した時**は、撮らずに `npx tsx tools/gt-oracle/place-fixture.ts --sync-text` で定義に合わせる (EULA も Docker も要らない)。定義の description を 1 字でも変えると見張りが落ちるので、この動きを同じ PR に入れる。置いてある物が無ければ、終了コード 1 で止まる。
 - EULA の印を付けて撮るのは、同意した人の手元だけである。CI は、コミットした物を見張るだけで、jar も取らない。
@@ -189,6 +204,8 @@ R18 §4.5 の表のうち O1 に要る物と、動かして見つけた物。
 | 入力の写し方を誤ったまま進むと、「何も起きない」系列を正解として書く | コマンドが失敗したら、その 1 本を失敗にする。use は狙いを外さないので、結果の種類を記録するだけにする |
 | **[実測] tick が全速で回るので、チャンクの待ちを tick の数で測れない** | GameTestServer は tick の間を待たない。チャンクの生成は別スレッドで壁時計で進むので、待ちの間に約 3,000 tick 進んだ。待ちの上限は時間 (60 秒) で決め、tick の予算は大きくとる |
 | **[実測] bind mount の上のワールドは、終了時のチャンクの保存に 10 秒かかる** | ワールドはコンテナの tmpfs に作って捨てる。全体が 17 秒から 7 秒になった |
+| **[実測] トーチの消灯の記録が、同じ座標のトーチを持つ次の 1 本へ持ち越される** | 記録はワールドごとに残り、掃除では消せない (docs/vanilla/08 §4.1.5)。1 本ごとに 61 tick あけ、置く道具が結果から間を確かめる。逆順の 2 回でも気づけない並びがある (repeater-clock → torch-burnout → rs-torch-latch は、間が無いと正順と逆順が同じで、1 本だけの時と違った) |
+| **[実測] 初めの盤面に書くと、tick -1 に予約が残る物がある** | 溶岩 (残り 22)・ソウルサンドの真上の水源 (残り 12)。実機の正しい挙動だが、読む側が再現できないので置けない。tick 0 以降の入力で置く (動かす) |
 | **[実測] ネットワークなしのコンテナでは、自分のホスト名を引けずに起動ログへ例外が出る** | `--hostname localhost` で起動する |
 
 ## 実測 (2026-11-27・WSL2・`run.sh --twice` を 3 回)
@@ -227,6 +244,6 @@ R18 §4.5 の表のうち O1 に要る物と、動かして見つけた物。
 - O2: 入力の残り (step・container・tp・lectern)、レバーとボタンの setblock の後始末、定義 134 本を最後まで走らせる
 - O3 の残り: 撮った物を conformance/26.3 に置く (置き場・道具・見張りは入った。#449)
 - 置く・壊すの残り: 成分を付けたアイテム (07 §8 の P-9 の delay 4)・置いた瞬間に別の物になる物・断られても副作用の残る物。rse gen の出す形から定義へ写す道具 (#458)
-- O4: 予約のキュー (優先度・予約順)・コンパレーターの出力・クールダウンの記録と注入
+- O4 の残り: コンパレーターの出力・クールダウンの記録と、見えない状態の注入 (予約の列の記録は入った。#456)
 - O5: tick 内の順 (ブロックイベント・近隣更新)
 - 読む用の Web (tools/docs-index) は版を見ない。`[実機 26.3: 名前]` も 1.21.1 の置き場を引くので、docs からは conformance/26.3 をまだ引けない
