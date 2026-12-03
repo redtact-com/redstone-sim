@@ -48,6 +48,7 @@ WSL の docker は credsStore のせいで公開イメージの pull に失敗�
 | 6. 比べる | `compare.ts` | 1.21.1 の生成済み (packages/sim/test/fixtures) と tick ごとの盤面を**畳まずに**比べ、差を「tick・座標・期待・実際」で出す。`--same` で 2 回の結果を比べる |
 | 7. 置く | `place-fixture.ts` | 2 回の結果を確かめて `conformance/<版>/` に書く (run.sh からは呼ばない) |
 | 見張り | `committed.ts` | コミットした fixture と仕分けの表を、実機なしで確かめる (CI) |
+| 乱数の手順 | `from-engine.ts` | redstone-engine の `rse gen` の手順を定義へ写す。撮った run から、期待を埋めた定義も書く (下の「engine の手順から写す」。採取系ではない) |
 
 1 本の fixture の中の流れ (`Driver`。1 行が 1 回の呼び出し):
 
@@ -109,6 +110,42 @@ GameTest の tick は、全ディメンションの tick と接続の tick の�
 - 撮れない物: 看板 (編集の画面を開くのに接続が要る)・足場・睡蓮と蛙の卵・粉雪のバケツ・置いた瞬間に別の物になる物 (電源の隣の TNT ほか)・水と溶岩を壊す手 (実機では狙えない)。
 - しゃがまずにレッドストーン鉱石を押す手は書かない (「使う」が鉱石を点けたうえで設置へ進み、点いたことが入力に残らない。しゃがませる)。
 - 断られた place は fixture に書かない。断られても予約か乱数が残る物 (サンゴブロック・伸びる植物の先端・dirt_path。04 §4.15) は、この形では写せないので、断られる期待の定義を置き場に入れられない。断られる place と空気を壊す break だけの定義も入れられない (fixture では、置く・壊すを何も見ていない)。
+
+## engine の手順から写す (from-engine.ts)
+
+redstone-engine の `rse gen` が出す乱数の手順を、この道具の定義へ写す (#458)。手順の形と呼ぶ形の約束は、redstone-engine の docs/random-circuits.md §1 が正である。
+26.3 と engine の突き合わせ (束の流し方・`rse gen check`・縮め方) も、そちらに書いてある。
+
+```bash
+npx tsx tools/gt-oracle/from-engine.ts <手順のフォルダ> <定義のフォルダ>                    # 写す
+GT_ORACLE_ACCEPT_EULA=true tools/gt-oracle/run.sh --dir <定義のフォルダ>                   # 撮る (置き場には置けない)
+npx tsx tools/gt-oracle/from-engine.ts --fill <run のフォルダ> <定義のフォルダ> [名前 ...]   # 期待を埋める
+```
+
+**写す** (1 つ目の形): 手順 1 本を `<定義のフォルダ>/<名前>.json` に写す。定義のフォルダが無ければ作り、同じ名前の定義は書き直す (同じ束を流し直す時に、前の定義を撮らないため)。
+手順の欄は `name`・`description`・`ticks`・`region`・`blocks`・`inputs` の 6 つだけで、写した定義はこれに `mcVersion: "26.3"` を足した物である。name の形と ticks の値は見ない (縮める台本が `-cut`・`-full`・`-rN-M` の名前と短い ticks を渡す)。
+use はそのまま、break には `hand: {"before": "any"}` を足す。place には次の表で `hand` を足し、`block` を書き直す。どの place も `sneak: true` (engine の置く入力は「使う」の段を持たないので、飛ばす方が同じ意味になる)・`result: "any"` で、`pitch` と `hit` は書かない (0 と面の中心)。
+
+| 置いた先の状態 | 押すマス・面 | 持ち物 | yaw | 定義の `block` |
+|---|---|---|---|---|
+| redstone_wire・redstone_lamp・redstone_block・stone・copper_bulb | 真下・上の面 | redstone (ダスト)・同じ名前 | 0 | 名前だけ |
+| repeater・comparator | 真下・上の面 | 同じ名前 | facing の逆 | 名前と facing |
+| lever・stone_button・oak_button の floor | 真下・上の面 | 同じ名前 | facing | 名前・face・facing |
+| 同 ceiling | 真上・下の面 | 同じ名前 | facing | 同 |
+| 同 wall | facing の逆の隣・facing の面 | 同じ名前 | 0 (効かない) | 同 |
+
+- 読み直しで決まる値 (`lit`・`locked`・ダストの形と `power`・銅の電球の `powered`) は読まずに落とす。
+- 次のどれかを持つ手順は、その 1 本を写さず、標準エラーに `名前: 理由` を 1 行ずつ出して、残りを写す: 表に無いブロック・`delay` が 1 でない・`mode` が compare でない・レバーとボタンと 2 つのダイオードの `powered` が true (どれもアイテムで置いた直後にはならない)・use・place・break でない入力・手順に無いはずの欄・name がファイルの名前と違う・撮る前の形の検査 (`unsupported`) で止まる物。標準出力には、写した本数と理由ごとの本数を出す。
+- 終了コード: 0 = 全部写した・1 = 写さなかった本がある・2 = 引数の誤り (何も書かない)。
+- 写した後の誤り (支えの無いレバーが別の面に付くなど) は、撮る時の失敗の条件で止まる。押すマスが空気でないこと・押す面が頑丈なことは、手順を出す `rse gen` が受け持つ。
+
+**期待を埋める** (2 つ目の形。`--fill`): 撮った run から、place の `result` を Success に、`block` を読み直した状態の全部の値に、break の `before` を壊す前の状態の全部の値にした定義を書く。use とコマンド、`hand` のほかの欄はそのまま。
+`rse gen` で見つけた回路を置き場に入れる時と、手で書いた定義を埋める時に使う。
+
+- run の中の 1 本でも、撮れていない・記録が定義の期待と違う・**断られた place がある**・同じ名前の定義がもうある時は、何も書かずに止まる (終了コード 1)。名前を渡せば、その本だけを埋める。
+- 乱数の手順の多くは、26.3 に断られる手を持つ (断りは、手順と記録の対を `rse gen check` で比べて見る)。置き場の fixture は断られた place を書かないので、置き場に入れる回路は、断られた手を先に定義から落としてから撮り直し、その run を埋める。
+- 断られる手でだけ割れる誤り (`rse gen check` の (イ) だけで割れる物) は、置き場の fixture では見られない。engine の単体試験と、`result: "Fail"` を書いた手書きの定義で持つ。
+- 埋めた定義を置き場に入れる手順は、下の「撮ってコミットする手順」のとおり (名前と description を付け直し、`tools/gt-oracle/definitions/` に置いて撮り直す)。
 
 ## 出力 (どれも `tools/gt-oracle/work/` の下。コミットしない)
 
