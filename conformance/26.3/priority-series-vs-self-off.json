@@ -273,14 +273,61 @@
       ]
     }
   ],
-  "startGameTime": 2890,
+  "queue": [
+    {"tick": 4, "entries": [
+      {"pos": [-1, 1, -1], "block": "repeater", "delay": 4, "priority": -3, "order": 0}
+    ]},
+    {"tick": 5, "entries": [
+      {"pos": [-1, 1, -1], "block": "repeater", "delay": 3, "priority": -3, "order": 0}
+    ]},
+    {"tick": 6, "entries": [
+      {"pos": [-1, 1, -1], "block": "repeater", "delay": 2, "priority": -3, "order": 0}
+    ]},
+    {"tick": 7, "entries": [
+      {"pos": [-1, 1, -1], "block": "repeater", "delay": 1, "priority": -3, "order": 0}
+    ]},
+    {"tick": 8, "entries": [
+      {"pos": [-1, 1, -1], "block": "repeater", "delay": 4, "priority": -2, "order": 3},
+      {"pos": [0, 1, -1], "block": "repeater", "delay": 4, "priority": -1, "order": 2}
+    ]},
+    {"tick": 9, "entries": [
+      {"pos": [-1, 1, -1], "block": "repeater", "delay": 3, "priority": -2, "order": 3},
+      {"pos": [0, 1, -1], "block": "repeater", "delay": 3, "priority": -1, "order": 2}
+    ]},
+    {"tick": 10, "entries": [
+      {"pos": [-1, 1, -1], "block": "repeater", "delay": 2, "priority": -2, "order": 3},
+      {"pos": [0, 1, -1], "block": "repeater", "delay": 2, "priority": -1, "order": 2}
+    ]},
+    {"tick": 11, "entries": [
+      {"pos": [-1, 1, -1], "block": "repeater", "delay": 1, "priority": -2, "order": 3},
+      {"pos": [0, 1, -1], "block": "repeater", "delay": 1, "priority": -1, "order": 2}
+    ]},
+    {"tick": 12, "entries": [
+      {"pos": [-1, 1, -1], "block": "repeater", "delay": 4, "priority": -3, "order": 5},
+      {"pos": [0, 1, -1], "block": "repeater", "delay": 4, "priority": -2, "order": 4}
+    ]},
+    {"tick": 13, "entries": [
+      {"pos": [-1, 1, -1], "block": "repeater", "delay": 3, "priority": -3, "order": 5},
+      {"pos": [0, 1, -1], "block": "repeater", "delay": 3, "priority": -2, "order": 4}
+    ]},
+    {"tick": 14, "entries": [
+      {"pos": [-1, 1, -1], "block": "repeater", "delay": 2, "priority": -3, "order": 5},
+      {"pos": [0, 1, -1], "block": "repeater", "delay": 2, "priority": -2, "order": 4}
+    ]},
+    {"tick": 15, "entries": [
+      {"pos": [-1, 1, -1], "block": "repeater", "delay": 1, "priority": -3, "order": 5},
+      {"pos": [0, 1, -1], "block": "repeater", "delay": 1, "priority": -2, "order": 4}
+    ]}
+  ],
+  "orderTotal": 7,
+  "startGameTime": 12565,
   "generated": {
-    "at": "2026-12-01T09:46:37.369Z",
+    "at": "2026-12-03T10:31:38.916Z",
     "mc": "26.3",
     "carpet": "none",
     "oracle": {
       "name": "gt-oracle",
-      "commit": "7f8fe35150c8d9dc4eb9de08e6f2de0e89533253",
+      "commit": "57c181e90b7034f8330564c3c2f0ab82d9afe937",
       "dataVersion": 5023
     }
   }

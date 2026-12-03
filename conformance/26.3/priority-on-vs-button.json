@@ -399,14 +399,105 @@
       ]
     }
   ],
-  "startGameTime": 4909,
+  "queue": [
+    {"tick": 4, "entries": [
+      {"pos": [17, 1, -1], "block": "repeater", "delay": 2, "priority": -1, "order": 0}
+    ]},
+    {"tick": 5, "entries": [
+      {"pos": [17, 1, -1], "block": "repeater", "delay": 1, "priority": -1, "order": 0}
+    ]},
+    {"tick": 7, "entries": [
+      {"pos": [17, 1, -1], "block": "repeater", "delay": 2, "priority": -2, "order": 2},
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 20, "priority": 0, "order": 4}
+    ]},
+    {"tick": 8, "entries": [
+      {"pos": [17, 1, -1], "block": "repeater", "delay": 1, "priority": -2, "order": 2},
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 19, "priority": 0, "order": 4}
+    ]},
+    {"tick": 9, "entries": [
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 18, "priority": 0, "order": 4}
+    ]},
+    {"tick": 10, "entries": [
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 17, "priority": 0, "order": 4}
+    ]},
+    {"tick": 11, "entries": [
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 16, "priority": 0, "order": 4}
+    ]},
+    {"tick": 12, "entries": [
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 15, "priority": 0, "order": 4}
+    ]},
+    {"tick": 13, "entries": [
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 14, "priority": 0, "order": 4}
+    ]},
+    {"tick": 14, "entries": [
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 13, "priority": 0, "order": 4}
+    ]},
+    {"tick": 15, "entries": [
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 12, "priority": 0, "order": 4}
+    ]},
+    {"tick": 16, "entries": [
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 11, "priority": 0, "order": 4}
+    ]},
+    {"tick": 17, "entries": [
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 10, "priority": 0, "order": 4}
+    ]},
+    {"tick": 18, "entries": [
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 9, "priority": 0, "order": 4}
+    ]},
+    {"tick": 19, "entries": [
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 8, "priority": 0, "order": 4}
+    ]},
+    {"tick": 20, "entries": [
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 7, "priority": 0, "order": 4}
+    ]},
+    {"tick": 21, "entries": [
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 6, "priority": 0, "order": 4}
+    ]},
+    {"tick": 22, "entries": [
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 5, "priority": 0, "order": 4}
+    ]},
+    {"tick": 23, "entries": [
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 4, "priority": 0, "order": 4}
+    ]},
+    {"tick": 24, "entries": [
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 3, "priority": 0, "order": 4}
+    ]},
+    {"tick": 25, "entries": [
+      {"pos": [17, 1, -1], "block": "repeater", "delay": 2, "priority": -1, "order": 5},
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 2, "priority": 0, "order": 4}
+    ]},
+    {"tick": 26, "entries": [
+      {"pos": [17, 1, -1], "block": "repeater", "delay": 1, "priority": -1, "order": 5},
+      {"pos": [18, 1, 0], "block": "stone_button", "delay": 1, "priority": 0, "order": 4}
+    ]},
+    {"tick": 27, "entries": [
+      {"pos": [17, 1, -1], "block": "repeater", "delay": 2, "priority": -2, "order": 7}
+    ]},
+    {"tick": 28, "entries": [
+      {"pos": [17, 1, -1], "block": "repeater", "delay": 1, "priority": -2, "order": 7}
+    ]},
+    {"tick": 29, "entries": [
+      {"pos": [18, 1, -1], "block": "redstone_lamp", "delay": 4, "priority": 0, "order": 8}
+    ]},
+    {"tick": 30, "entries": [
+      {"pos": [18, 1, -1], "block": "redstone_lamp", "delay": 3, "priority": 0, "order": 8}
+    ]},
+    {"tick": 31, "entries": [
+      {"pos": [18, 1, -1], "block": "redstone_lamp", "delay": 2, "priority": 0, "order": 8}
+    ]},
+    {"tick": 32, "entries": [
+      {"pos": [18, 1, -1], "block": "redstone_lamp", "delay": 1, "priority": 0, "order": 8}
+    ]}
+  ],
+  "orderTotal": 9,
+  "startGameTime": 11495,
   "generated": {
-    "at": "2026-12-01T09:46:37.369Z",
+    "at": "2026-12-03T10:31:38.916Z",
     "mc": "26.3",
     "carpet": "none",
     "oracle": {
       "name": "gt-oracle",
-      "commit": "7f8fe35150c8d9dc4eb9de08e6f2de0e89533253",
+      "commit": "57c181e90b7034f8330564c3c2f0ab82d9afe937",
       "dataVersion": 5023
     }
   }
