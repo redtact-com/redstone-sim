@@ -82,6 +82,26 @@ export interface FixtureScheduledTick {
   block?: string
 }
 
+/** 実機の予約の列の 1 件 (26.3 のオラクルだけが書く。docs/research/18 §7.2)。runner は読まない */
+export interface FixtureQueueEntry {
+  pos: Pos3D
+  /** 予約した種類 (名前空間・プロパティなし)。今そこにあるブロックとは限らない。流体の予約は fluid に書き、どちらか一方だけを持つ */
+  block?: string
+  fluid?: string
+  /** 残り遅延 (発火 tick − その tick の gameTime)。1 以上 */
+  delay: number
+  /** 優先度 (-3〜3。小さいほど先) */
+  priority: number
+  /** 予約順の番号 − 「初めて空でなくなった列の最小の番号」 */
+  order: number
+}
+
+/** tick の境目 (expect と同じ) の予約の列。書いていない tick は 0 件で、前の tick の列を引き継がない */
+export interface FixtureQueueTick {
+  tick: number
+  entries: FixtureQueueEntry[]
+}
+
 export interface Fixture {
   name: string
   description?: string
@@ -135,6 +155,10 @@ export interface Fixture {
   }[]
   inputs: FixtureInput[]
   expect: FixtureExpectEntry[]
+  /** 実機の予約の列。無ければ撮っていない。空なら、撮ったが 1 件も無い。orderTotal と 1 組。runner は読まない */
+  queue?: FixtureQueueTick[]
+  /** fixture 1 本で使った予約順の番号の数 (捨てられた予約の分を含む)。runner は読まない */
+  orderTotal?: number
   /**
    * 撮り始めの gameTime (26.3 のオラクルだけが書く。docs/research/18 §7.2)。
    * tick t (t ≧ 0) の gameTime は startGameTime + t で、tick -1 は tick 0 と同じ。runner は読まない

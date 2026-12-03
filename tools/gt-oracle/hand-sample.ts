@@ -59,15 +59,23 @@ export const handBoards: Map<string, string>[] = Array.from({ length: handDef.ti
   return b
 })
 
+/** 予約の列。RB を壊した tick 2 に消灯を予約し、tick 6 に走る (残り遅延は 6 - tick) */
+export const handQueue: { ticks: readonly number[]; pos: [number, number, number]; block: string } = { ticks: [2, 3, 4, 5], pos: [2, 1, 1], block: 'redstone_lamp' }
+
 export function handResult(start: number): OracleResult {
   return {
     name: handDef.name, oracle: 'gt-oracle', mc: '26.3', dataVersion: 5023, placedGameTime: start - 8, startGameTime: start,
+    counterStart: 10, counterEnd: 12,
     chunkWaitTicks: 0, chunkWaitMs: 0, wallMs: 1,
     inputs: handRecords(start),
-    ticks: handBoards.map((b, k) => ({
-      tick: k - 1, gameTime: start + Math.max(k - 1, 0),
-      blocks: Object.fromEntries([...b].map(([pos, s]) => [pos, `minecraft:${s}`])),
-    })),
+    ticks: handBoards.map((b, k) => {
+      const queue = handQueue.ticks.includes(k - 1) ? [{ pos: handQueue.pos, block: `minecraft:${handQueue.block}`, delay: 6 - (k - 1), priority: 0, order: 11 }] : []
+      return {
+        tick: k - 1, gameTime: start + Math.max(k - 1, 0),
+        blocks: Object.fromEntries([...b].map(([pos, s]) => [pos, `minecraft:${s}`])),
+        queue, levelTicks: queue.length, packedTicks: 0,
+      }
+    }),
   }
 }
 
