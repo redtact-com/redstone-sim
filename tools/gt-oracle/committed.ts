@@ -71,7 +71,17 @@ export const MAX_BYTES = 512 * 1024
  * 予約の列 (queue と orderTotal) を持つ fixture の名前。置く道具も見張りも、この一覧だけを見る。
  * 名前を足す PR は「一覧を直して commit → 撮る → 置く」の順 (README「撮ってコミットする手順」)
  */
-export const QUEUE_NAMES: readonly string[] = []
+export const QUEUE_NAMES: readonly string[] = [
+  // B1: 優先度の 8 本 (#456)
+  'priority-face-to-face',
+  'priority-off-vs-self-off',
+  'priority-on-vs-button',
+  'priority-on-vs-lamp',
+  'priority-on-vs-self-off-lock',
+  'priority-series-vs-self-off',
+  'priority-side-lock',
+  'repeater-locked-front-update',
+]
 const ROOT_KEYS = ['name', 'description', 'mcVersion', 'ticks', 'region', 'blocks', 'inputs', 'expect', 'startGameTime', 'generated']
 /** 1 組で持ってよい欄。expect の次に並べる */
 const QUEUE_KEYS = ['queue', 'orderTotal']

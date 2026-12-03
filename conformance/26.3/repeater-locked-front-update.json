@@ -246,14 +246,61 @@
       ]
     }
   ],
-  "startGameTime": 4983,
+  "queue": [
+    {"tick": 2, "entries": [
+      {"pos": [0, 1, 1], "block": "redstone_lamp", "delay": 4, "priority": 0, "order": 0},
+      {"pos": [1, 1, 0], "block": "redstone_lamp", "delay": 4, "priority": 0, "order": 1},
+      {"pos": [1, 0, 0], "block": "redstone_lamp", "delay": 4, "priority": 0, "order": 4}
+    ]},
+    {"tick": 3, "entries": [
+      {"pos": [0, 1, 1], "block": "redstone_lamp", "delay": 3, "priority": 0, "order": 0},
+      {"pos": [1, 1, 0], "block": "redstone_lamp", "delay": 3, "priority": 0, "order": 1},
+      {"pos": [1, 0, 0], "block": "redstone_lamp", "delay": 3, "priority": 0, "order": 4}
+    ]},
+    {"tick": 4, "entries": [
+      {"pos": [0, 1, 1], "block": "redstone_lamp", "delay": 2, "priority": 0, "order": 0},
+      {"pos": [1, 1, 0], "block": "redstone_lamp", "delay": 2, "priority": 0, "order": 1},
+      {"pos": [1, 0, 0], "block": "redstone_lamp", "delay": 2, "priority": 0, "order": 4}
+    ]},
+    {"tick": 5, "entries": [
+      {"pos": [0, 1, 1], "block": "redstone_lamp", "delay": 1, "priority": 0, "order": 0},
+      {"pos": [1, 1, 0], "block": "redstone_lamp", "delay": 1, "priority": 0, "order": 1},
+      {"pos": [1, 0, 0], "block": "redstone_lamp", "delay": 1, "priority": 0, "order": 4}
+    ]},
+    {"tick": 6, "entries": [
+      {"pos": [1, 1, 0], "block": "redstone_lamp", "delay": 4, "priority": 0, "order": 5},
+      {"pos": [1, 0, 0], "block": "redstone_lamp", "delay": 4, "priority": 0, "order": 6}
+    ]},
+    {"tick": 7, "entries": [
+      {"pos": [1, 1, 0], "block": "redstone_lamp", "delay": 3, "priority": 0, "order": 5},
+      {"pos": [1, 0, 0], "block": "redstone_lamp", "delay": 3, "priority": 0, "order": 6}
+    ]},
+    {"tick": 8, "entries": [
+      {"pos": [1, 1, 0], "block": "redstone_lamp", "delay": 2, "priority": 0, "order": 5},
+      {"pos": [1, 0, 0], "block": "redstone_lamp", "delay": 2, "priority": 0, "order": 6},
+      {"pos": [0, 1, 1], "block": "redstone_lamp", "delay": 4, "priority": 0, "order": 7}
+    ]},
+    {"tick": 9, "entries": [
+      {"pos": [1, 1, 0], "block": "redstone_lamp", "delay": 1, "priority": 0, "order": 5},
+      {"pos": [1, 0, 0], "block": "redstone_lamp", "delay": 1, "priority": 0, "order": 6},
+      {"pos": [0, 1, 1], "block": "redstone_lamp", "delay": 3, "priority": 0, "order": 7}
+    ]},
+    {"tick": 10, "entries": [
+      {"pos": [0, 1, 1], "block": "redstone_lamp", "delay": 2, "priority": 0, "order": 7}
+    ]},
+    {"tick": 11, "entries": [
+      {"pos": [0, 1, 1], "block": "redstone_lamp", "delay": 1, "priority": 0, "order": 7}
+    ]}
+  ],
+  "orderTotal": 12,
+  "startGameTime": 13683,
   "generated": {
-    "at": "2026-12-01T09:46:37.369Z",
+    "at": "2026-12-03T10:31:38.916Z",
     "mc": "26.3",
     "carpet": "none",
     "oracle": {
       "name": "gt-oracle",
-      "commit": "7f8fe35150c8d9dc4eb9de08e6f2de0e89533253",
+      "commit": "57c181e90b7034f8330564c3c2f0ab82d9afe937",
       "dataVersion": 5023
     }
   }
