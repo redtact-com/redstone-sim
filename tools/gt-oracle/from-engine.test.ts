@@ -252,6 +252,10 @@ describe('埋める出し方 (--fill)', () => {
       { tick: 2, pos: [1, 1, 1], action: 'break', hand: { before: 'redstone_block' } },
       { tick: 2, pos: [0, 1, 1], action: 'break', hand: { before: 'air', mode: 'creative' } },
     ])
+    // hand のキーの並びは README の表の順 (on・face・item・hit・yaw・pitch・sneak・result・before・mode)
+    expect(def.inputs.map(i => Object.keys(i.hand ?? {}).join())).toEqual([
+      'on,face,item,result', 'on,face,item,result', 'on,face,item,hit,yaw,pitch,result', '', 'before', 'before,mode',
+    ])
   })
 
   it('埋めた定義は、置き場の見張りを全部通る (埋める前の定義は、any で落ちる)', () => {
