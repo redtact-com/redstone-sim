@@ -397,7 +397,7 @@ describe('埋める出し方 (--fill)', () => {
     const r = anyResult()
     const at = anyDef.inputs.findIndex(i => i.action === 'break')
     r.inputs[at] = { ...r.inputs[at], before: 'minecraft:lever[powered=true,facing=north,face=floor]' }
-    const def: Definition = { ...anyDef, inputs: anyDef.inputs.map((i, k) => (k === at ? { ...i, hand: { ...i.hand, note: 'x' } as DefinitionInput['hand'] } : i)) }
+    const def: Definition = { ...anyDef, inputs: anyDef.inputs.map((i, k) => (k === at ? { ...i, hand: { ...i.hand, note: 'x' } as unknown as DefinitionInput['hand'] } : i)) }
     const D = fresh()
     expect(run(['--fill', makeRun([def], [r]), D]).code).toBe(0)
     const filled = readJson<Definition>(join(D, 'hand-sample.json')).inputs[at]
