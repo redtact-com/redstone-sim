@@ -365,14 +365,49 @@
       ]
     }
   ],
-  "startGameTime": 6745,
+  "queue": [
+    {"tick": 2, "entries": [
+      {"pos": [2, 1, 0], "block": "comparator", "delay": 2, "priority": 0, "order": 0},
+      {"pos": [2, 1, 1], "block": "repeater", "delay": 4, "priority": -3, "order": 3}
+    ]},
+    {"tick": 3, "entries": [
+      {"pos": [2, 1, 0], "block": "comparator", "delay": 1, "priority": 0, "order": 0},
+      {"pos": [2, 1, 1], "block": "repeater", "delay": 3, "priority": -3, "order": 3}
+    ]},
+    {"tick": 4, "entries": [
+      {"pos": [2, 1, 1], "block": "repeater", "delay": 2, "priority": -3, "order": 3}
+    ]},
+    {"tick": 5, "entries": [
+      {"pos": [2, 1, 1], "block": "repeater", "delay": 1, "priority": -3, "order": 3}
+    ]},
+    {"tick": 6, "entries": [
+      {"pos": [2, 1, 0], "block": "comparator", "delay": 2, "priority": 0, "order": 10}
+    ]},
+    {"tick": 7, "entries": [
+      {"pos": [2, 1, 0], "block": "comparator", "delay": 1, "priority": 0, "order": 10}
+    ]},
+    {"tick": 12, "entries": [
+      {"pos": [2, 1, 1], "block": "repeater", "delay": 4, "priority": -3, "order": 11}
+    ]},
+    {"tick": 13, "entries": [
+      {"pos": [2, 1, 1], "block": "repeater", "delay": 3, "priority": -3, "order": 11}
+    ]},
+    {"tick": 14, "entries": [
+      {"pos": [2, 1, 1], "block": "repeater", "delay": 2, "priority": -3, "order": 11}
+    ]},
+    {"tick": 15, "entries": [
+      {"pos": [2, 1, 1], "block": "repeater", "delay": 1, "priority": -3, "order": 11}
+    ]}
+  ],
+  "orderTotal": 36,
+  "startGameTime": 5848,
   "generated": {
-    "at": "2026-12-01T11:24:59.651Z",
+    "at": "2026-12-06T10:10:41.057Z",
     "mc": "26.3",
     "carpet": "none",
     "oracle": {
       "name": "gt-oracle",
-      "commit": "7f8fe35150c8d9dc4eb9de08e6f2de0e89533253",
+      "commit": "57c181e90b7034f8330564c3c2f0ab82d9afe937",
       "dataVersion": 5023
     }
   }
