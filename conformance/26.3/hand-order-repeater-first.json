@@ -503,14 +503,20 @@
       ]
     }
   ],
-  "startGameTime": 6164,
+  "queue": [
+    {"tick": 0, "entries": [
+      {"pos": [4, 1, 3], "block": "repeater", "delay": 1, "priority": 0, "order": 0}
+    ]}
+  ],
+  "orderTotal": 1,
+  "startGameTime": 4225,
   "generated": {
-    "at": "2026-12-02T00:29:32.473Z",
+    "at": "2026-12-12T15:13:58.785Z",
     "mc": "26.3",
     "carpet": "none",
     "oracle": {
       "name": "gt-oracle",
-      "commit": "1fc0f9ab02f9a9984c79db592223687f51c1d95d",
+      "commit": "57c181e90b7034f8330564c3c2f0ab82d9afe937",
       "dataVersion": 5023
     }
   }

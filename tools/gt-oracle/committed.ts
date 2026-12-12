@@ -112,6 +112,18 @@ export const QUEUE_NAMES: readonly string[] = [
   'dust-weak-source-mix',
   'pulse-gen',
   'torch-chain-2',
+  // B4: 手で組む 11 本 (置く・壊すを持つ物。#456)
+  'hand-block-then-repeater',
+  'hand-break-lamp-source',
+  'hand-break-restore',
+  'hand-lamp-off-first-wins',
+  'hand-look-sneak',
+  'hand-order-lamp-first',
+  'hand-order-repeater-first',
+  'hand-place-order-a',
+  'hand-place-order-b',
+  'hand-repeater-ring',
+  'hand-repeater-then-block',
 ]
 const ROOT_KEYS = ['name', 'description', 'mcVersion', 'ticks', 'region', 'blocks', 'inputs', 'expect', 'startGameTime', 'generated']
 /** 1 組で持ってよい欄。expect の次に並べる */

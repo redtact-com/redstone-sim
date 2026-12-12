@@ -1069,14 +1069,177 @@
       ]
     }
   ],
-  "startGameTime": 6218,
+  "queue": [
+    {"tick": 0, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 4, "priority": -1, "order": 0}
+    ]},
+    {"tick": 1, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 3, "priority": -1, "order": 0}
+    ]},
+    {"tick": 2, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 2, "priority": -1, "order": 0}
+    ]},
+    {"tick": 3, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 1, "priority": -1, "order": 0}
+    ]},
+    {"tick": 4, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 4, "priority": -2, "order": 19},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 4, "priority": -1, "order": 22}
+    ]},
+    {"tick": 5, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 3, "priority": -2, "order": 19},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 3, "priority": -1, "order": 22}
+    ]},
+    {"tick": 6, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 2, "priority": -2, "order": 19},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 2, "priority": -1, "order": 22}
+    ]},
+    {"tick": 7, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 1, "priority": -2, "order": 19},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 1, "priority": -1, "order": 22}
+    ]},
+    {"tick": 8, "entries": [
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 4, "priority": -2, "order": 25},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 4, "priority": -1, "order": 26}
+    ]},
+    {"tick": 9, "entries": [
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 3, "priority": -2, "order": 25},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 3, "priority": -1, "order": 26}
+    ]},
+    {"tick": 10, "entries": [
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 2, "priority": -2, "order": 25},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 2, "priority": -1, "order": 26}
+    ]},
+    {"tick": 11, "entries": [
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 1, "priority": -2, "order": 25},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 1, "priority": -1, "order": 26}
+    ]},
+    {"tick": 12, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 4, "priority": -2, "order": 31},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 4, "priority": -1, "order": 34}
+    ]},
+    {"tick": 13, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 3, "priority": -2, "order": 31},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 3, "priority": -1, "order": 34}
+    ]},
+    {"tick": 14, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 2, "priority": -2, "order": 31},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 2, "priority": -1, "order": 34}
+    ]},
+    {"tick": 15, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 1, "priority": -2, "order": 31},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 1, "priority": -1, "order": 34}
+    ]},
+    {"tick": 16, "entries": [
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 4, "priority": -2, "order": 37},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 4, "priority": -1, "order": 38}
+    ]},
+    {"tick": 17, "entries": [
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 3, "priority": -2, "order": 37},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 3, "priority": -1, "order": 38}
+    ]},
+    {"tick": 18, "entries": [
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 2, "priority": -2, "order": 37},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 2, "priority": -1, "order": 38}
+    ]},
+    {"tick": 19, "entries": [
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 1, "priority": -2, "order": 37},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 1, "priority": -1, "order": 38}
+    ]},
+    {"tick": 20, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 4, "priority": -2, "order": 43},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 4, "priority": -1, "order": 46}
+    ]},
+    {"tick": 21, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 3, "priority": -2, "order": 43},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 3, "priority": -1, "order": 46}
+    ]},
+    {"tick": 22, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 2, "priority": -2, "order": 43},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 2, "priority": -1, "order": 46}
+    ]},
+    {"tick": 23, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 1, "priority": -2, "order": 43},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 1, "priority": -1, "order": 46}
+    ]},
+    {"tick": 24, "entries": [
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 4, "priority": -2, "order": 49},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 4, "priority": -1, "order": 50}
+    ]},
+    {"tick": 25, "entries": [
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 3, "priority": -2, "order": 49},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 3, "priority": -1, "order": 50}
+    ]},
+    {"tick": 26, "entries": [
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 2, "priority": -2, "order": 49},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 2, "priority": -1, "order": 50}
+    ]},
+    {"tick": 27, "entries": [
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 1, "priority": -2, "order": 49},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 1, "priority": -1, "order": 50}
+    ]},
+    {"tick": 28, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 4, "priority": -2, "order": 55},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 4, "priority": -1, "order": 58}
+    ]},
+    {"tick": 29, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 3, "priority": -2, "order": 55},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 3, "priority": -1, "order": 58}
+    ]},
+    {"tick": 30, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 2, "priority": -2, "order": 55},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 2, "priority": -1, "order": 58}
+    ]},
+    {"tick": 31, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 1, "priority": -2, "order": 55},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 1, "priority": -1, "order": 58}
+    ]},
+    {"tick": 32, "entries": [
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 4, "priority": -2, "order": 61},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 4, "priority": -1, "order": 62}
+    ]},
+    {"tick": 33, "entries": [
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 3, "priority": -2, "order": 61},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 3, "priority": -1, "order": 62}
+    ]},
+    {"tick": 34, "entries": [
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 2, "priority": -2, "order": 61},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 2, "priority": -1, "order": 62}
+    ]},
+    {"tick": 35, "entries": [
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 1, "priority": -2, "order": 61},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 1, "priority": -1, "order": 62}
+    ]},
+    {"tick": 36, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 4, "priority": -2, "order": 67},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 4, "priority": -1, "order": 70}
+    ]},
+    {"tick": 37, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 3, "priority": -2, "order": 67},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 3, "priority": -1, "order": 70}
+    ]},
+    {"tick": 38, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 2, "priority": -2, "order": 67},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 2, "priority": -1, "order": 70}
+    ]},
+    {"tick": 39, "entries": [
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 1, "priority": -2, "order": 67},
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 1, "priority": -1, "order": 70}
+    ]},
+    {"tick": 40, "entries": [
+      {"pos": [3, 1, 3], "block": "repeater", "delay": 4, "priority": -2, "order": 73},
+      {"pos": [3, 1, 2], "block": "repeater", "delay": 4, "priority": -1, "order": 74}
+    ]}
+  ],
+  "orderTotal": 79,
+  "startGameTime": 4459,
   "generated": {
-    "at": "2026-12-02T00:29:32.473Z",
+    "at": "2026-12-12T15:13:58.785Z",
     "mc": "26.3",
     "carpet": "none",
     "oracle": {
       "name": "gt-oracle",
-      "commit": "1fc0f9ab02f9a9984c79db592223687f51c1d95d",
+      "commit": "57c181e90b7034f8330564c3c2f0ab82d9afe937",
       "dataVersion": 5023
     }
   }

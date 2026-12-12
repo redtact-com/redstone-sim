@@ -103,17 +103,17 @@ Java 版 26.3 の実機で撮った fixture の置き場です。採取系は to
 | short-pulse-repeater.json | A1 | 0 | 同じ | — | — |
 | stone-button.json | A1 | 0 | 同じ | — | — |
 | torch-chain-2.json | A1 | 0 | 同じ | — | — |
-| hand-block-then-repeater.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) c6613a6f10ac |
-| hand-break-lamp-source.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) e4eadb3ff7f5 |
-| hand-break-restore.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 61c49149ada0 |
-| hand-lamp-off-first-wins.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) ae53e770bd42 |
-| hand-look-sneak.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) fd4cea23deed |
-| hand-order-lamp-first.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 137eb795d0aa |
-| hand-order-repeater-first.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 5580daca88de |
-| hand-place-order-a.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 08f1a92fa55c |
-| hand-place-order-b.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) d3b6c84c1bc4 |
-| hand-repeater-ring.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) a1b610794ff8 |
-| hand-repeater-then-block.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 776b3661c066 |
+| hand-block-then-repeater.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 7a2ee5226a2c |
+| hand-break-lamp-source.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 8d664c5a0088 |
+| hand-break-restore.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) e081b2511cee |
+| hand-lamp-off-first-wins.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 9d60a4bf9039 |
+| hand-look-sneak.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 972752850115 |
+| hand-order-lamp-first.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) c7c4870414c5 |
+| hand-order-repeater-first.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 64c948cf4615 |
+| hand-place-order-a.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 9e61812b3853 |
+| hand-place-order-b.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 1e0d06cfbfd2 |
+| hand-repeater-ring.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 175d11d80ea8 |
+| hand-repeater-then-block.json | 置く・壊す | — | 相手なし | 定義は #460 の方針 §7 (2026-12-01) | 対象外 (place・break) 9a26b2e795ec |
 | priority-face-to-face.json | 優先度 | — | 相手なし | 定義は #449 のコメント (2026-11-30) | 一致 |
 | priority-off-vs-self-off.json | 優先度 | — | 相手なし | 定義は #449 のコメント (2026-11-30) | 一致 |
 | priority-on-vs-button.json | 優先度 | — | 相手なし | 定義は #449 のコメント (2026-11-30) | 一致 |
