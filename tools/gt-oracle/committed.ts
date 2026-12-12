@@ -102,6 +102,16 @@ export const QUEUE_NAMES: readonly string[] = [
   'repeater-pulse-train-101',
   'short-pulse-repeater',
   'stone-button',
+  // B3: A1 の残りの 9 本 (コンパレーター・トーチ・ダストの混ざった物。#456)
+  'comparator-compare',
+  'comparator-nc-own-tick',
+  'comparator-side-redstone-block',
+  'comparator-side-reject',
+  'comparator-side-retime',
+  'comparator-subtract',
+  'dust-weak-source-mix',
+  'pulse-gen',
+  'torch-chain-2',
 ]
 const ROOT_KEYS = ['name', 'description', 'mcVersion', 'ticks', 'region', 'blocks', 'inputs', 'expect', 'startGameTime', 'generated']
 /** 1 組で持ってよい欄。expect の次に並べる */

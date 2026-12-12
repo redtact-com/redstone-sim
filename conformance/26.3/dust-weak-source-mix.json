@@ -302,14 +302,23 @@
       ]
     }
   ],
-  "startGameTime": 6709,
+  "queue": [
+    {"tick": 12, "entries": [
+      {"pos": [4, 1, 0], "block": "comparator", "delay": 2, "priority": 0, "order": 0}
+    ]},
+    {"tick": 13, "entries": [
+      {"pos": [4, 1, 0], "block": "comparator", "delay": 1, "priority": 0, "order": 0}
+    ]}
+  ],
+  "orderTotal": 1,
+  "startGameTime": 2707,
   "generated": {
-    "at": "2026-12-01T11:24:59.651Z",
+    "at": "2026-12-06T10:10:41.057Z",
     "mc": "26.3",
     "carpet": "none",
     "oracle": {
       "name": "gt-oracle",
-      "commit": "7f8fe35150c8d9dc4eb9de08e6f2de0e89533253",
+      "commit": "57c181e90b7034f8330564c3c2f0ab82d9afe937",
       "dataVersion": 5023
     }
   }
